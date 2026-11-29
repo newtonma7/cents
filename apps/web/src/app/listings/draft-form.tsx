@@ -16,6 +16,9 @@ import {
   emptyDraftInput,
   garmentTypeLabels,
   garmentTypes,
+  packageSizeLabels,
+  packageSizes,
+  sizeLabels,
   sizeSystems,
   type DraftInput,
   type DraftSnapshot,
@@ -33,8 +36,8 @@ type Feedback =
   | { kind: "error"; message: string };
 type EditorState = {
   id: string;
-  values: DraftInput;
-  baseline: DraftInput;
+  values: Required<DraftInput>;
+  baseline: Required<DraftInput>;
   feedback: Feedback;
 };
 
@@ -168,6 +171,7 @@ export function DraftForm(props: EditorProps) {
           autoComplete="off"
           id="title"
           name="title"
+          required
           value={editor.values.title}
           onChange={(event) => change("title", event.target.value)}
         />
@@ -176,6 +180,7 @@ export function DraftForm(props: EditorProps) {
           id="description"
           name="description"
           rows={7}
+          required
           value={editor.values.description}
           onChange={(event) => change("description", event.target.value)}
         />
@@ -186,10 +191,11 @@ export function DraftForm(props: EditorProps) {
         <select
           id="garment_type"
           name="garment_type"
+          required
           value={editor.values.garment_type}
           onChange={(event) => change("garment_type", event.target.value)}
         >
-          <option value="">Not specified</option>
+          <option value="">Choose a garment type</option>
           {garmentTypes.map((value) => (
             <option key={value} value={value}>{garmentTypeLabels[value]}</option>
           ))}
@@ -198,29 +204,35 @@ export function DraftForm(props: EditorProps) {
         <select
           id="size_system"
           name="size_system"
+          required
           value={editor.values.size_system}
           onChange={(event) => change("size_system", event.target.value)}
         >
-          <option value="">Not specified</option>
+          <option value="">Choose a size system</option>
           {sizeSystems.map((value) => (
             <option key={value} value={value}>{value}</option>
           ))}
         </select>
         <label htmlFor="size_label">Size label</label>
-        <input
-          id="size_label"
-          name="size_label"
-          value={editor.values.size_label}
-          onChange={(event) => change("size_label", event.target.value)}
-        />
+        <select
+            id="size_label"
+            name="size_label"
+            required
+            value={editor.values.size_label}
+            onChange={(event) => change("size_label", event.target.value)}
+        >
+            <option value="">Choose a size</option>
+            {sizeLabels.map((value) => <option key={value}>{value}</option>)}
+        </select>
         <label htmlFor="condition">Condition</label>
         <select
           id="condition"
           name="condition"
+          required
           value={editor.values.condition}
           onChange={(event) => change("condition", event.target.value)}
         >
-          <option value="">Not specified</option>
+          <option value="">Choose a condition</option>
           {conditions.map((value) => (
             <option key={value} value={value}>{value}</option>
           ))}
@@ -229,6 +241,7 @@ export function DraftForm(props: EditorProps) {
         <input
           id="brand"
           name="brand"
+          required
           value={editor.values.brand}
           onChange={(event) => change("brand", event.target.value)}
         />
@@ -240,9 +253,25 @@ export function DraftForm(props: EditorProps) {
           id="price_usd"
           name="price_usd"
           inputMode="decimal"
+          required
           value={editor.values.price_usd}
           onChange={(event) => change("price_usd", event.target.value)}
         />
+      </fieldset>
+      <fieldset disabled={disabled}>
+        <legend>Shipping</legend>
+        <label htmlFor="package_size">Package size</label>
+        <select
+            id="package_size"
+            name="package_size"
+            value={editor.values.package_size}
+            onChange={(event) => change("package_size", event.target.value)}
+        >
+            <option value="">Not specified</option>
+            {packageSizes.map((value) => (
+                <option key={value} value={value}>{packageSizeLabels[value]}</option>
+            ))}
+        </select>
       </fieldset>
       {editor.feedback.kind === "error" ? (
         <p className="error-message" role="alert">{editor.feedback.message}</p>

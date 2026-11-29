@@ -78,8 +78,8 @@ export default function ListingsPage() {
             {listings.map((listing) => (
               <li className="listing-card" key={listing.id}>
                 <p className="eyebrow">Draft</p>
-                <h2><a href={`/listings/${listing.id}`}>{listing.title || "Untitled listing"}</a></h2>
-                {listing.description ? <p>{listing.description}</p> : null}
+                <h2><a href={`/listings/${listing.id}`}>{listing.title}</a></h2>
+                <p>{listing.description}</p>
               </li>
             ))}
           </ul>

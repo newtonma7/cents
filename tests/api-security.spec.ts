@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { emptyDraftInput } from "@cents/contracts";
-import { apiOrigin, apiSignIn, fixtureOrigin, mutationHeaders, webOrigin } from "./support/api";
+import {
+    apiOrigin, apiSignIn, fixtureOrigin, mutationHeaders, webOrigin, validDraftInput,
+} from "./support/api";
 
 const endpoint = apiOrigin + "/api/listings";
 
@@ -59,27 +60,27 @@ test("strict listing DTOs reject injected ownership, revision, timestamps and st
   const id = randomUUID();
   for (const extra of [{ seller_id: randomUUID() }, { revision: 12 }, { created_at: "2026-10-23T00:00:00Z" }]) {
     expect((await request.post(endpoint, {
-      headers: mutationHeaders, data: { id, fields: emptyDraftInput, ...extra },
+      headers: mutationHeaders, data: { id, fields: validDraftInput, ...extra },
     })).status()).toBe(422);
   }
   expect((await request.post(endpoint, {
-    headers: mutationHeaders, data: { id, fields: { ...emptyDraftInput, price_usd_cents: 1 } },
+    headers: mutationHeaders, data: { id, fields: { ...validDraftInput, price_usd_cents: 1 } },
   })).status()).toBe(422);
   expect((await request.get(endpoint + "/" + id)).status()).toBe(404);
   expect((await request.post(endpoint, {
-    headers: mutationHeaders, data: { id, fields: emptyDraftInput },
+    headers: mutationHeaders, data: { id, fields: validDraftInput },
   })).status()).toBe(201);
   for (const data of [
-    { fields: emptyDraftInput, seller_id: randomUUID() },
-    { fields: { ...emptyDraftInput, revision: 20 } },
-    { expectedRevision: 1, fields: emptyDraftInput },
-    { fields: { ...emptyDraftInput, price_usd: "1e2" } },
+    { fields: validDraftInput, seller_id: randomUUID() },
+    { fields: { ...validDraftInput, revision: 20 } },
+    { expectedRevision: 1, fields: validDraftInput },
+    { fields: { ...validDraftInput, price_usd: "1e2" } },
   ]) {
     expect((await request.put(endpoint + "/" + id, { headers: mutationHeaders, data })).status()).toBe(422);
   }
   const snapshot = (await (await request.get(endpoint + "/" + id)).json()).snapshot;
   expect(snapshot.revision).toBe(1);
-  expect(snapshot.fields.price_usd_cents).toBeNull();
+  expect(snapshot.fields.price_usd_cents).toBe(125);
 });
 
 test("API foreign, missing and invalid identifiers are indistinguishable after authentication", async ({ request, playwright }) => {
@@ -88,14 +89,14 @@ test("API foreign, missing and invalid identifiers are indistinguishable after a
     await apiSignIn(owner);
     const id = randomUUID();
     expect((await owner.post(endpoint, {
-      headers: mutationHeaders, data: { id, fields: { ...emptyDraftInput, title: "Owner-only title" } },
+      headers: mutationHeaders, data: { id, fields: { ...validDraftInput, title: "Owner-only title" } },
     })).status()).toBe(201);
     expect((await request.get(endpoint + "/not-a-uuid")).status()).toBe(401);
     await apiSignIn(request);
     for (const deniedId of [id, randomUUID(), "not-a-uuid"]) {
       const read = await request.get(endpoint + "/" + deniedId);
       const update = await request.put(endpoint + "/" + deniedId, {
-        headers: mutationHeaders, data: { fields: emptyDraftInput },
+        headers: mutationHeaders, data: { fields: validDraftInput },
       });
       expect(read.status()).toBe(404);
       expect(update.status()).toBe(404);
@@ -112,10 +113,10 @@ test("API foreign, missing and invalid identifiers are indistinguishable after a
 test("simultaneous unconditional HTTP edits both save in database order", async ({ request }) => {
   await apiSignIn(request);
   const id = randomUUID();
-  await request.post(endpoint, { headers: mutationHeaders, data: { id, fields: emptyDraftInput } });
+  await request.post(endpoint, { headers: mutationHeaders, data: { id, fields: validDraftInput } });
   const results = await Promise.all(["Left title", "Right title"].map((title) =>
     request.put(endpoint + "/" + id, {
-      headers: mutationHeaders, data: { fields: { ...emptyDraftInput, title } },
+      headers: mutationHeaders, data: { fields: { ...validDraftInput, title } },
     })));
   expect(results.map((response) => response.status())).toEqual([200, 200]);
   const saved = await Promise.all(results.map((response) => response.json()));
@@ -131,7 +132,7 @@ test("invalid stored rows produce generic 500 errors, not false 404 or raw provi
   await apiSignIn(request);
   const id = randomUUID();
   await request.post(fixtureOrigin + "/test/fault", { data: { mode: "invalid-unrelated" } });
-  await request.post(endpoint, { headers: mutationHeaders, data: { id, fields: emptyDraftInput } });
+  await request.post(endpoint, { headers: mutationHeaders, data: { id, fields: validDraftInput } });
   const response = await request.get(endpoint + "/" + id);
   expect(response.status()).toBe(500);
   expect(await response.json()).toEqual({ kind: "error", message: "We could not complete this request. Try again." });

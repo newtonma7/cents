@@ -48,7 +48,7 @@ Express emits Node ESM into `apps/api/dist` and runs without Next. The root star
 
 ## Prepare Supabase separately
 
-The schema prerequisites are both files under `supabase/migrations/`. The edit migration `20261023000000_edit_canonical_listing_drafts.sql` adds edit grants and server-maintained revision checks. Both migrations were applied to the hosted Cents project on 2026-11-05. Hosted rollback-only SQL checks verified draft creation, editing, revision increments, and that an explicitly revision-filtered SQL update affects no stale row. That SQL predicate is not an application compare-and-save guarantee. The application sends unconditional seller-owned updates. Full hosted browser and two-Seller acceptance remain separate checks.
+The API requires all migrations under `supabase/migrations/`. **The required-fields migration (`20261130000000_require_listing_fields.sql`) deletes every existing listing before enforcing the new schema.** It is intended for the existing test drafts and does not delete Seller accounts. Apply it only where all existing listings can be discarded. The first two migrations were applied to the hosted Cents project on 2026-11-05; this change does not apply the new migration there.
 
 Keep Supabase Auth's Site URL aligned with `NEXT_PUBLIC_SITE_URL` and allow its `/auth/confirm` redirect URL. Email signup must be enabled. Default confirmation and magic-link templates work through PKCE without custom SMTP. Open each email link in the same browser profile and on the same hostname that requested it; `localhost` and `127.0.0.1` do not share verifier cookies.
 

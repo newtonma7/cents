@@ -1,8 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { emptyDraftInput } from "@cents/contracts";
-import { fixtureOrigin, mutationHeaders, webOrigin } from "./support/api";
+import { fixtureOrigin, mutationHeaders, webOrigin, validDraftInput } from "./support/api";
 
 test("invalid startup configuration exits without printing configuration values", () => {
   const result = spawnSync(process.execPath, ["--import", "tsx", "apps/api/src/main.ts"], {
@@ -58,7 +57,7 @@ test("unexpected HTTP 500 diagnostics correlate safely without logging request d
     const id = randomUUID();
     expect((await request.post(endpoint + "/api/listings", {
       headers: mutationHeaders,
-      data: { id, fields: { ...emptyDraftInput, title: privateBody } },
+      data: { id, fields: { ...validDraftInput, title: privateBody } },
     })).status()).toBe(201);
     const response = await request.get(`${endpoint}/api/listings/${id}?private=${privateQuery}`, {
       headers: {

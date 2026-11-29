@@ -265,6 +265,7 @@ const server = createServer(async (request, response) => {
         condition: body.condition,
         brand: body.brand,
         price_usd_cents: body.price_usd_cents,
+        package_size: body.package_size ?? null,
         revision: fault === "invalid-unrelated" ? 0 : 1,
         created_at: now,
         updated_at: now,
@@ -290,7 +291,10 @@ const server = createServer(async (request, response) => {
       const revision = url.searchParams.get("revision")?.replace(/^eq\./, "");
       const sellerId = url.searchParams.get("seller_id")?.replace(/^eq\./, "");
       const listing = listings.get(id);
-      const editable = ["title", "description", "garment_type", "size_system", "size_label", "condition", "brand", "price_usd_cents"];
+        const editable = [
+            "title", "description", "garment_type", "size_system", "size_label", "condition",
+            "brand", "price_usd_cents", "package_size",
+        ];
       if (Object.keys(body).some((key) => !editable.includes(key))) {
         json(response, 403, { message: "Column permission denied" });
         return;

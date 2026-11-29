@@ -42,7 +42,7 @@ function EditorShell({ creating, children }: { creating: boolean; children: Reac
         <div className="draft-card">
           <p className="eyebrow">Canonical Listing</p>
           <h1 id="editor-heading">{creating ? "Create a draft" : "Edit draft"}</h1>
-          <p>Save what you know. Every field can be left blank.</p>
+          <p>Complete every field except package size, which is optional.</p>
           {children}
         </div>
       </section>

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, request as playwrightRequest, test } from "@playwright/test";
-import { emptyDraftInput } from "@cents/contracts";
-import { apiOrigin, apiSignIn, fixtureOrigin, mutationHeaders } from "./support/api";
+import {
+    apiOrigin, apiSignIn, fixtureOrigin, mutationHeaders, validDraftInput,
+} from "./support/api";
 
 const privateHeaders = {
   "cache-control": "no-store",
@@ -11,7 +12,7 @@ const privateHeaders = {
 
 test("listing reads preserve their HTTP DTOs and status contracts", async ({ request }) => {
   const id = randomUUID();
-  const fields = { ...emptyDraftInput, title: "Read contract", price_usd: "1.25" };
+  const fields = { ...validDraftInput, title: "Read contract", price_usd: "1.25" };
   const missingId = randomUUID();
 
   const anonymous = await request.get(apiOrigin + "/api/listings");
@@ -33,7 +34,7 @@ test("listing reads preserve their HTTP DTOs and status contracts", async ({ req
   const collection = await request.get(apiOrigin + "/api/listings");
   expect(collection.status()).toBe(200);
   expect(await collection.json()).toEqual({
-    listings: [{ id, title: "Read contract", description: null }],
+    listings: [{ id, title: "Read contract", description: validDraftInput.description }],
   });
   expect(collection.headers()).toMatchObject(privateHeaders);
 
@@ -43,8 +44,15 @@ test("listing reads preserve their HTTP DTOs and status contracts", async ({ req
   expect(snapshot).toEqual({
     id,
     fields: {
-      title: "Read contract", description: null, garment_type: null, size_system: null,
-      size_label: null, condition: null, brand: null, price_usd_cents: 125,
+        title: "Read contract",
+        description: validDraftInput.description,
+        garment_type: "shirt",
+        size_system: "UK",
+        size_label: "M",
+        condition: "Good",
+        brand: "Cents sample",
+        price_usd_cents: 125,
+        package_size: null,
     },
     revision: 1,
     createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
@@ -68,14 +76,14 @@ test("listing GET refreshes expired sessions and isolates concurrent seller cook
     const idA = randomUUID();
     expect((await contextA.post(apiOrigin + "/api/listings", {
       headers: mutationHeaders,
-      data: { id: idA, fields: { ...emptyDraftInput, title: "Seller A private listing" } },
+      data: { id: idA, fields: { ...validDraftInput, title: "Seller A private listing" } },
     })).status()).toBe(201);
 
     await apiSignIn(contextB, sellerB);
     const idB = randomUUID();
     expect((await contextB.post(apiOrigin + "/api/listings", {
       headers: mutationHeaders,
-      data: { id: idB, fields: { ...emptyDraftInput, title: "Seller B private listing" } },
+      data: { id: idB, fields: { ...validDraftInput, title: "Seller B private listing" } },
     })).status()).toBe(201);
 
     for (const context of [contextA, contextB]) {
@@ -101,12 +109,12 @@ test("listing GET refreshes expired sessions and isolates concurrent seller cook
     ]);
     expect(collectionA.status()).toBe(200);
     expect(await collectionA.json()).toEqual({
-      listings: [{ id: idA, title: "Seller A private listing", description: null }],
+      listings: [{ id: idA, title: "Seller A private listing", description: validDraftInput.description }],
     });
     expect(collectionB.status()).toBe(200);
     expect(collectionB.headers()["set-cookie"]).toContain("Max-Age=34560000");
     expect(await collectionB.json()).toEqual({
-      listings: [{ id: idB, title: "Seller B private listing", description: null }],
+      listings: [{ id: idB, title: "Seller B private listing", description: validDraftInput.description }],
     });
 
     const [detailA, detailB] = await Promise.all([
@@ -116,10 +124,10 @@ test("listing GET refreshes expired sessions and isolates concurrent seller cook
     expect((await detailA.json()).snapshot).toMatchObject({ id: idA, fields: { title: "Seller A private listing" } });
     expect((await detailB.json()).snapshot).toMatchObject({ id: idB, fields: { title: "Seller B private listing" } });
     expect(await (await contextA.get(apiOrigin + "/api/listings")).json()).toEqual({
-      listings: [{ id: idA, title: "Seller A private listing", description: null }],
+      listings: [{ id: idA, title: "Seller A private listing", description: validDraftInput.description }],
     });
     expect(await (await contextB.get(apiOrigin + "/api/listings")).json()).toEqual({
-      listings: [{ id: idB, title: "Seller B private listing", description: null }],
+      listings: [{ id: idB, title: "Seller B private listing", description: validDraftInput.description }],
     });
   } finally {
     await contextA.dispose();
@@ -146,7 +154,7 @@ test("listing reads preserve unavailable messages and write recovery", async ({ 
   expect(detail.headers()).toMatchObject(privateHeaders);
 
   const id = randomUUID();
-  const fields = { ...emptyDraftInput, title: "Recovery contract" };
+  const fields = { ...validDraftInput, title: "Recovery contract" };
   const endpoint = apiOrigin + "/api/listings/" + id;
   expect((await request.post(apiOrigin + "/api/listings", {
     headers: mutationHeaders, data: { id, fields },

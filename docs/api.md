@@ -26,9 +26,11 @@ All private responses and callbacks use `Cache-Control: no-store`. Responses con
 | `GET /api/listings/:id` | Session cookies | `200 { kind: "loaded", snapshot }` |
 | `PUT /api/listings/:id` | `{ fields: DraftInput }` | `200 { kind: "saved", snapshot }` |
 
-`DraftInput` requires eight raw string fields, including blank strings for unknown facts. The fields are `title`, `description`, `garment_type`, `size_system`, `size_label`, `condition`, `brand`, and `price_usd`.
+`DraftInput` requires eight nonblank strings: `title`, `description`, `garment_type`, `size_system`, `size_label`, `condition`, `brand`, and `price_usd`. `size_label` is one of `XS`, `S`, `M`, `L`, or `XL`.
 
-A Snapshot contains `id`, parsed nullable `fields`, `revision`, `createdAt`, and `updatedAt`. The price in those parsed fields is `price_usd_cents`, an integer or null. Editable DTOs reject injected owner, revision, timestamp, and storage-cent properties.
+The optional `package_size` string accepts `xxs` (under 4 oz), `xs` (under 8 oz), `s` (under 12 oz), `m` (under 1 lb), `l` (under 2 lb), or `xl` (under 10 lb). Omission or a blank string stores `null`. Because PUT replaces all editable fields, omitting `package_size` on PUT clears it.
+
+A Snapshot contains `id`, parsed `fields`, `revision`, `createdAt`, and `updatedAt`. Its price is `price_usd_cents` (an integer), and `package_size` is present as a code or `null`. Editable DTOs reject injected owner, revision, timestamp, and storage-cent properties.
 
 Creation uses a stable client-generated UUID. A retry acknowledges creation only when that Seller's existing UUID is still at revision 1 and all persisted fields match the submitted fields. Different fields or a later revision return a conflict without overwriting anything. The create form retains unsaved input and offers a link to the saved draft; leaving unsaved input still requires the browser's discard confirmation. Editing replaces all editable fields with one seller-owned update. The database serializes concurrent updates and increments the server-maintained revision for each write. An ambiguous response recovers success when an owner-scoped read finds every submitted field, regardless of revision. Otherwise the API returns a generic temporary error and keeps the editor input. Retrying sends another unconditional update, which can overwrite an intervening save and increment the revision again. Use Load saved version to replace local input after confirming any discard.
 

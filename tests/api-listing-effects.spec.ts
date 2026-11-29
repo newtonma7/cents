@@ -11,14 +11,15 @@ const sellerB = sellerSchema.parse({ id: "22222222-2222-4222-8222-222222222222",
 const listingId = draftIdSchema.parse("33333333-3333-4333-8333-333333333333");
 const listingIdB = draftIdSchema.parse("44444444-4444-4444-8444-444444444444");
 const baseFields: DraftFields = {
-  title: "Stored title",
-  description: null,
-  garment_type: null,
-  size_system: null,
-  size_label: null,
-  condition: null,
-  brand: null,
-  price_usd_cents: 125,
+    title: "Stored title",
+    description: "Stored description",
+    garment_type: "shirt",
+    size_system: "UK",
+    size_label: "M",
+    condition: "Good",
+    brand: "Cents sample",
+    price_usd_cents: 125,
+    package_size: null,
 };
 const saveError = { kind: "error", message: "We could not save this draft. Try again." };
 
@@ -63,8 +64,8 @@ test("listing service uses the real SDK query builder and keeps its read project
   const listingEffect = listings.list();
   expect(requests).toHaveLength(0);
   expect(await Effect.runPromise(listingEffect)).toEqual([
-    { id: listingId, title: "Stored title", description: null },
-    { id: "55555555-5555-4555-8555-555555555555", title: "Second", description: null },
+    { id: listingId, title: "Stored title", description: baseFields.description },
+    { id: "55555555-5555-4555-8555-555555555555", title: "Second", description: baseFields.description },
   ]);
   expect(requests).toHaveLength(1);
   expect(requests[0].searchParams.get("select")).toBe("id,seller_id,title,description");
@@ -75,7 +76,9 @@ test("listing service uses the real SDK query builder and keeps its read project
     requests.push(url);
     return response(row(sellerA.id));
   });
-  expect(await Effect.runPromise(detail.get(listingId))).toMatchObject({ id: listingId, revision: 1 });
+    expect(await Effect.runPromise(detail.get(listingId))).toMatchObject({
+        id: listingId, revision: 1, fields: baseFields,
+    });
   const detailUrl = requests[1];
   expect(detailUrl.searchParams.get("id")).toBe(`eq.${listingId}`);
   expect(detailUrl.searchParams.get("seller_id")).toBe(`eq.${sellerA.id}`);
@@ -214,7 +217,9 @@ test("listing service create builds real SDK inserts and handles recovery outcom
 });
 
 test("listing service save builds real SDK updates and handles recovery outcomes", async () => {
-  const updatedFields: DraftFields = { ...baseFields, title: "Updated title", price_usd_cents: 250 };
+    const updatedFields: DraftFields = {
+        ...baseFields, title: "Updated title", price_usd_cents: 250, package_size: "l",
+    };
   const requests: Array<{ method: string; url: URL; body: unknown }> = [];
   const saved = listingsFor(sellerA, (url, init) => {
     requests.push({ method: init.method ?? "GET", url, body: init.body ? JSON.parse(String(init.body)) : null });
@@ -333,10 +338,10 @@ test("concurrent listing capabilities keep collection and detail reads with thei
   const collectionB = Effect.runPromise(Effect.provideService(collectionProgram, Listings, serviceB));
   await bothCollectionsArrived;
   calls[1].release();
-  expect(await collectionB).toEqual([{ id: listingIdB, title: "Seller B listing", description: null }]);
+  expect(await collectionB).toEqual([{ id: listingIdB, title: "Seller B listing", description: baseFields.description }]);
   expect(collectionASettled).toBe(false);
   calls[0].release();
-  expect(await collectionA).toEqual([{ id: listingId, title: "Seller A listing", description: null }]);
+  expect(await collectionA).toEqual([{ id: listingId, title: "Seller A listing", description: baseFields.description }]);
 
   const detailA = Effect.runPromise(Effect.provideService(detailProgram(listingId), Listings, serviceA))
     .then((value) => { detailASettled = true; return value; });

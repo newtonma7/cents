@@ -15,27 +15,38 @@ export const garmentTypeLabels = {
   jumpsuit: "Jumpsuit", other_apparel: "Other apparel",
 } satisfies Record<z.infer<typeof garmentTypeSchema>, string>;
 const sizeSystemSchema = z.enum(["US", "UK", "EU", "International", "One size"]);
+const sizeLabelSchema = z.enum(["XS", "S", "M", "L", "XL"]);
 const conditionSchema = z.enum(["New", "Good", "Fair"]);
+const packageSizeSchema = z.enum(["xxs", "xs", "s", "m", "l", "xl"]);
+export const packageSizeLabels = {
+    xxs: "Extra extra small (under 4 oz)",
+    xs: "Extra small (under 8 oz)",
+    s: "Small (under 12 oz)",
+    m: "Medium (under 1 lb)",
+    l: "Large (under 2 lb)",
+    xl: "Extra large (under 10 lb)",
+} satisfies Record<z.infer<typeof packageSizeSchema>, string>;
 
-function nullableText(max: number) {
-  return z.string().refine((value) => [...value].length <= max).nullable();
+function requiredText(max: number) {
+    return z.string().refine((value) => value.trim() !== "" && [...value].length <= max);
 }
 
 export const draftFieldsSchema = z.object({
-  title: nullableText(160),
-  description: nullableText(5000),
-  garment_type: garmentTypeSchema.nullable(),
-  size_system: sizeSystemSchema.nullable(),
-  size_label: nullableText(80),
-  condition: conditionSchema.nullable(),
-  brand: nullableText(160),
-  price_usd_cents: z.number().int().min(0).max(2147483647).nullable(),
+    title: requiredText(160),
+    description: requiredText(5000),
+    garment_type: garmentTypeSchema,
+    size_system: sizeSystemSchema,
+    size_label: sizeLabelSchema,
+    condition: conditionSchema,
+    brand: requiredText(160),
+    price_usd_cents: z.number().int().min(0).max(2147483647),
+    package_size: packageSizeSchema.nullable(),
 });
 export type DraftFields = z.infer<typeof draftFieldsSchema>;
 export const draftInputSchema = z.strictObject({
-  title: z.string(), description: z.string(), garment_type: z.string(),
-  size_system: z.string(), size_label: z.string(), condition: z.string(),
-  brand: z.string(), price_usd: z.string(),
+    title: z.string(), description: z.string(), garment_type: z.string(),
+    size_system: z.string(), size_label: z.string(), condition: z.string(),
+    brand: z.string(), price_usd: z.string(), package_size: z.string().optional(),
 });
 export type DraftInput = z.infer<typeof draftInputSchema>;
 
@@ -45,11 +56,11 @@ const usdPriceSchema = z.string()
     const [dollars, fraction = ""] = value.split(".");
     return Number(BigInt(dollars) * BigInt(100) + BigInt(fraction.padEnd(2, "0")));
   })
-  .pipe(z.number().int().min(0).max(2147483647))
-  .nullable();
+  .pipe(draftFieldsSchema.shape.price_usd_cents);
 
 const draftFormFieldsSchema = draftFieldsSchema.omit({ price_usd_cents: true }).extend({
-  price_usd: usdPriceSchema,
+    price_usd: usdPriceSchema,
+    package_size: draftFieldsSchema.shape.package_size.default(null),
 });
 
 export const draftFormSchema = z.preprocess((input) => {
@@ -63,10 +74,12 @@ export const draftFormSchema = z.preprocess((input) => {
 }));
 
 const draftFieldNames = draftFieldsSchema.keyof().options;
-export const draftInputFieldNames = draftFormFieldsSchema.keyof().options;
+export const draftInputFieldNames = draftInputSchema.keyof().options;
 export const garmentTypes = garmentTypeSchema.options;
 export const sizeSystems = sizeSystemSchema.options;
+export const sizeLabels = sizeLabelSchema.options;
 export const conditions = conditionSchema.options;
+export const packageSizes = packageSizeSchema.options;
 
 export const draftSnapshotSchema = z.strictObject({
   id: draftIdSchema, fields: draftFieldsSchema.strict(), revision: revisionSchema,
@@ -83,24 +96,19 @@ export const mutationResultSchema = z.discriminatedUnion("kind", [
 export type DraftMutationResult = z.infer<typeof mutationResultSchema>;
 export type SaveDraftResult = Exclude<DraftMutationResult, { kind: "created" | "conflict" }>;
 
-export function draftInput(fields: DraftFields): DraftInput {
-  const cents = fields.price_usd_cents;
-  return {
-    title: fields.title ?? "",
-    description: fields.description ?? "",
-    garment_type: fields.garment_type ?? "",
-    size_system: fields.size_system ?? "",
-    size_label: fields.size_label ?? "",
-    condition: fields.condition ?? "",
-    brand: fields.brand ?? "",
-    price_usd: cents === null ? "" : `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`,
-  };
+export function draftInput({ price_usd_cents: cents, package_size, ...fields }: DraftFields) {
+    const fraction = String(cents % 100).padStart(2, "0");
+    return {
+        ...fields,
+        price_usd: `${Math.floor(cents / 100)}.${fraction}`,
+        package_size: package_size ?? "",
+    };
 }
 
-export const emptyDraftInput = draftInput(draftFieldsSchema.parse({
-  title: null, description: null, garment_type: null, size_system: null,
-  size_label: null, condition: null, brand: null, price_usd_cents: null,
-}));
+export const emptyDraftInput = {
+    title: "", description: "", garment_type: "", size_system: "", size_label: "",
+    condition: "", brand: "", price_usd: "", package_size: "",
+} satisfies Required<DraftInput>;
 
 export function sameDraftFields(left: DraftFields, right: DraftFields): boolean {
   return draftFieldNames.every((key) => left[key] === right[key]);

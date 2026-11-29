@@ -7,44 +7,61 @@ select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', true);
 
 insert into public.canonical_listings (
-  id, title, description, garment_type, size_system, size_label, condition, brand, price_usd_cents
+    id, title, description, garment_type, size_system, size_label, condition, brand, price_usd_cents
 ) values (
-  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', repeat('🧥', 160), 'Draft description',
-  'shirt', 'UK', '12', 'Good', 'Draft brand', 29
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', repeat('🧥', 160), 'Draft description',
+    'shirt', 'UK', 'XS', 'Good', 'Draft brand', 29
+);
+
+insert into public.canonical_listings (
+    id, title, description, garment_type, size_system, size_label, condition, brand, price_usd_cents,
+    package_size
+) values (
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', 'Packaged draft', 'Draft description',
+    'shirt', 'UK', 'S', 'Good', 'Draft brand', 29, 'xxs'
 );
 
 do $$
 begin
-  if not exists (
-    select 1 from public.canonical_listings
-    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
-      and seller_id = '11111111-1111-4111-8111-111111111111'
-      and revision = 1 and price_usd_cents = 29 and created_at = updated_at
-  ) then
-    raise exception 'Insert defaults or editable field grants failed';
-  end if;
+    if not exists (
+        select 1 from public.canonical_listings
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+            and seller_id = '11111111-1111-4111-8111-111111111111'
+            and revision = 1 and price_usd_cents = 29 and created_at = updated_at
+            and size_label = 'XS' and package_size is null
+    ) then
+        raise exception 'Insert defaults or editable field grants failed';
+    end if;
+    if not exists (
+        select 1 from public.canonical_listings
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2' and package_size = 'xxs'
+    ) then
+        raise exception 'Package size insert did not persist';
+    end if;
 end;
 $$;
 
 update public.canonical_listings
-set title = null, description = null, garment_type = null, size_system = null,
-    size_label = 'M', condition = null, brand = null, price_usd_cents = 0
+set title = 'Revised draft', description = 'Revised description', garment_type = 'dress',
+    size_system = 'EU', size_label = 'M', condition = 'Fair', brand = 'Updated brand',
+    price_usd_cents = 0, package_size = 'l'
 where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 1;
 
 do $$
 declare
-  changed integer;
+    changed integer;
+    field text;
 begin
-  if not exists (
-    select 1 from public.canonical_listings
-    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
-      and revision = 2 and title is null and description is null
-      and garment_type is null and size_system is null and size_label = 'M'
-      and condition is null and brand is null and price_usd_cents = 0
-      and updated_at > created_at
-  ) then
-    raise exception 'Nullable partial save or server metadata failed';
-  end if;
+    if not exists (
+        select 1 from public.canonical_listings
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+            and revision = 2 and title = 'Revised draft' and description = 'Revised description'
+            and garment_type = 'dress' and size_system = 'EU' and size_label = 'M'
+            and condition = 'Fair' and brand = 'Updated brand' and price_usd_cents = 0
+            and package_size = 'l' and updated_at > created_at
+    ) then
+        raise exception 'Required field save or server metadata failed';
+    end if;
 
   update public.canonical_listings set title = 'Stale overwrite'
   where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 1;
@@ -113,13 +130,58 @@ begin
   exception when check_violation then null;
   end;
 
-  update public.canonical_listings set price_usd_cents = null, size_label = null, size_system = 'One size'
-  where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 2;
-  if not exists (
-    select 1 from public.canonical_listings
-    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 3
-      and price_usd_cents is null and size_label is null and size_system = 'One size'
-  ) then raise exception 'Clear or independent size system save failed'; end if;
+    foreach field in array array[
+        'title', 'description', 'garment_type', 'size_system', 'size_label', 'condition',
+        'brand', 'price_usd_cents'
+    ] loop
+        begin
+            execute format(
+                'update public.canonical_listings set %I = null where id = $1', field
+            ) using 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'::uuid;
+            raise exception 'Null % was allowed', field;
+        exception when not_null_violation then null;
+        end;
+    end loop;
+
+    foreach field in array array['title', 'description', 'brand'] loop
+        begin
+            execute format(
+                'update public.canonical_listings set %I = $1 where id = $2', field
+            ) using U&'\FEFF\202F\0009', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'::uuid;
+            raise exception 'Whitespace-only % was allowed', field;
+        exception when check_violation then null;
+        end;
+    end loop;
+
+    begin
+        update public.canonical_listings set size_label = '12'
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        raise exception 'Nonstandard size label was allowed';
+    exception when check_violation then null;
+    end;
+    begin
+        update public.canonical_listings set package_size = 'XXL'
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        raise exception 'Unknown package size was allowed';
+    exception when check_violation then null;
+    end;
+    begin
+        update public.canonical_listings set package_size = ''
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
+        raise exception 'Empty package size was stored instead of null';
+    exception when check_violation then null;
+    end;
+
+    update public.canonical_listings set package_size = null, size_system = 'One size'
+    where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 2;
+    if not exists (
+        select 1 from public.canonical_listings
+        where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1' and revision = 3
+            and price_usd_cents = 0 and size_label = 'M' and size_system = 'One size'
+            and package_size is null
+    ) then
+        raise exception 'Clearing package size changed required fields or did not persist';
+    end if;
 end;
 $$;
 

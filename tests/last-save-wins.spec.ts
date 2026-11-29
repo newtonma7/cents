@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { emptyDraftInput, loadedDraftSchema } from "@cents/contracts";
-import { apiOrigin, apiSignIn, mutationHeaders } from "./support/api";
+import { loadedDraftSchema } from "@cents/contracts";
+import { apiOrigin, apiSignIn, mutationHeaders, validDraftInput } from "./support/api";
 
 test("the last saved tab replaces the entire draft even when opened before another save", async ({ page }) => {
   await apiSignIn(page.request);
   const id = randomUUID();
   expect((await page.request.post(apiOrigin + "/api/listings", {
     headers: mutationHeaders,
-    data: { id, fields: { ...emptyDraftInput, title: "Original title", description: "Original description" } },
+    data: { id, fields: { ...validDraftInput, title: "Original title", description: "Original description" } },
   })).status()).toBe(201);
   await page.goto("/listings/" + id);
   const olderTab = await page.context().newPage();
