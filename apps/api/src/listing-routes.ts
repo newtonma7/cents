@@ -1,13 +1,18 @@
 import { Effect } from "effect";
 import { Router } from "express";
 import { createDraftSchema, draftFormSchema, draftIdSchema, invalidFieldsMessage, saveDraftSchema } from "@cents/contracts";
-import { requireSession } from "./auth.js";
+import { Auth, runAuth, type AuthSession } from "./auth.js";
 import type { ApiConfig } from "./config.js";
 import { HttpError } from "./errors.js";
 import { Listings, makeListings, type ListingFailure } from "./listings.js";
 
+const sessionProgram = Effect.gen(function* () {
+  const auth = yield* Auth;
+  return yield* auth.requireSession();
+});
+
 async function runListing<A>(
-  session: Awaited<ReturnType<typeof requireSession>>,
+  session: AuthSession,
   program: Effect.Effect<A, ListingFailure, Listings>,
 ): Promise<A> {
   const provided = Effect.provideService(program, Listings, makeListings(session));
@@ -30,7 +35,7 @@ async function runListing<A>(
 export function listingRoutes(config: ApiConfig) {
   const router = Router();
   router.get("/", async (req, res) => {
-    const session = await requireSession(req, res, config);
+    const session = await runAuth(req, res, config, sessionProgram);
     const listings = await runListing(session, Effect.gen(function* () {
       const service = yield* Listings;
       return yield* service.list();
@@ -38,7 +43,7 @@ export function listingRoutes(config: ApiConfig) {
     res.json({ listings });
   });
   router.get("/:id", async (req, res) => {
-    const session = await requireSession(req, res, config);
+    const session = await runAuth(req, res, config, sessionProgram);
     const snapshot = await runListing(session, Effect.gen(function* () {
       const service = yield* Listings;
       return yield* service.get(req.params.id);
@@ -47,7 +52,7 @@ export function listingRoutes(config: ApiConfig) {
     res.json({ kind: "loaded", snapshot });
   });
   router.post("/", async (req, res) => {
-    const session = await requireSession(req, res, config);
+    const session = await runAuth(req, res, config, sessionProgram);
     const command = createDraftSchema.safeParse(req.body);
     if (!command.success) throw new HttpError(422, invalidFieldsMessage);
     const fields = draftFormSchema.safeParse(command.data.fields);
@@ -59,7 +64,7 @@ export function listingRoutes(config: ApiConfig) {
     res.status(result.kind === "created" ? 201 : result.kind === "conflict" ? 409 : 503).json(result);
   });
   router.put("/:id", async (req, res) => {
-    const session = await requireSession(req, res, config);
+    const session = await runAuth(req, res, config, sessionProgram);
     const id = draftIdSchema.safeParse(req.params.id);
     if (!id.success) { res.status(404).json({ kind: "missing" }); return; }
     const command = saveDraftSchema.safeParse(req.body);
