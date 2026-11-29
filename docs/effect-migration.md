@@ -1,31 +1,42 @@
 # Effect migration
 
-## Listing reads
+## Finished backend boundary
 
-The API uses Effect 4.1.3 for collection and detail listing reads. Express still owns HTTP, and `requireSession` still authenticates each request and creates the Supabase client that owns its cookies. The listing service receives that authenticated session through `makeListingReads(session)` and captures its client and Seller in a request-local value.
+`apps/api` uses Effect 4.1.3 for request-scoped domain services, typed failure mapping, configuration parsing, and Node HTTP server lifecycle. Express still owns HTTP transport, security headers, Origin/JSON enforcement, cookie framing, and final error serialization.
 
-`ListingReads` exposes only `list()` and `get(id)`. Routes provide one fresh implementation for each read and run the Effect. The service owns the Supabase projections, owner filtering, storage decoding, and typed read failures. It does not own authentication, cookie handling, or HTTP responses.
+### Listings service (`apps/api/src/listings.ts`, `apps/api/src/listing-routes.ts`)
 
-```ts
-const session = await requireSession(req, res, config);
-const listings = await runListingRead(session, Effect.gen(function* () {
-  const reads = yield* ListingReads;
-  return yield* reads.list();
-}));
-```
+`Listings` is a `Context.Service` exposing `list()`, `get(id)`, `create(input)`, and `save(input)`. `makeListings(session)` binds a fresh service to the authenticated request's Supabase client and Seller with no shared mutable session state.
 
-`ListingReadUnavailable` represents an SDK query result with an error. The route maps that failure to the existing operation-specific 503 response. `InvalidListingData` represents malformed listing data. The route leaves it on the existing generic 500 path. A thrown query exception remains an Effect defect and also reaches the generic 500 path.
+- All SDK queries are lazy `Effect.promise(() => ...)` operations with no automatic write retries.
+- `ListingReadUnavailable` represents a returned query error on collection or detail/recovery reads and maps to the existing operation-specific 503 messages.
+- `InvalidListingData` represents malformed stored or returned listing data and maps to the existing generic 500 path. Thrown or rejected SDK calls remain Effect defects and also reach the generic 500 path.
+- `get`, `create` recovery, and `save` recovery share one internal owner-scoped snapshot Effect. Create retries acknowledge an existing UUID only at revision 1 with matching fields (otherwise 409); edit saves are last-save-wins and recover matching fields regardless of revision.
 
-The service does not put the raw SDK session in Context. Context consumers receive listing operations, not a database client, Seller, or write capability. The factory accepts the session at the composition boundary so each request uses its own authenticated client without shared mutable session state.
+### Authentication service (`apps/api/src/auth.ts`, `apps/api/src/app.ts`)
 
-The existing Zod schemas remain the storage and request validators. The private `querySnapshot` helper shares the detail query with Promise-based write recovery. `readSnapshot` keeps its existing Promise and error behavior, so POST, PUT, and recovery do not depend on Effect.
+`Auth` is a `Context.Service` exposing `requireSession()`, `signInWithPassword(credentials)`, `updatePassword(password)`, `signOut()`, `sendMagicLink(email)`, and `confirmEmail(proof)`. `makeAuth(client, config)` captures a per-request Supabase client created by `requestClient(req, res, config)`.
 
-## Next migration slices
+- Returned provider errors and session checks map to exhaustive `Data.TaggedError` failures (`Unauthenticated`, `InvalidCredentials`, `SessionExpired`, `WeakPassword`, `ReauthenticationRequired`, `InvalidEmailProof`, `InvalidSellerData`, `AuthUnavailable`).
+- `authFailureToError` and `runAuth` map typed failures to exact HTTP statuses and public messages while keeping `InvalidSellerData` and unexpected throws on the generic 500 path.
+- `listing-routes.ts` authenticates through `Auth` before invalid-UUID 404 checks and 422 payload validation, then runs `Listings` with the authenticated session.
 
-Keep later work narrow and review it against these gates:
+### Configuration and Node lifecycle (`apps/api/src/config.ts`, `apps/api/src/main.ts`)
 
-1. Migrate write outcomes only with retry, ambiguous-commit recovery, and mutation response tests. Keep their current callers and recovery rules stable until those tests pass.
-2. Migrate authentication or boundary handling separately, with cookie refresh, invalid-session deletion, temporary provider outage, and multi-Seller concurrency tests.
-3. Change process lifecycle or configuration only if a specific slice removes existing complexity. Do not add a global runtime or a new provider layer without a concrete caller.
+- `readConfig(env)` lazily validates environment variables with the existing Zod schemas and returns `Effect.Effect<ApiConfig, InvalidApiConfig>` without including configuration values in error messages.
+- `main.ts` uses `Effect.scoped`, `Effect.acquireRelease`, and `Effect.callback` to bind the HTTP server (`maxHeaderSize: 16 * 1024`, `requestTimeout = 30_000`, `headersTimeout = 20_000`), fail cleanly on `InvalidApiConfig` or `ServerListenError` with exit code 1, and drain connections on `SIGINT`/`SIGTERM` with a 5-second `closeAllConnections()` fallback and exit code 0.
 
-Run `npm run test:api`, `npm run typecheck`, and `npm run lint` for each slice. Run the development and production suites before integrating broader changes. Use only the local fixture for these checks. These gates do not prove hosted Supabase RLS or provider refresh behavior.
+## Intentional non-Effect adapters and excluded work
+
+These boundaries stay plain TypeScript/Express rather than adding mechanical wrappers:
+
+- `requestClient(req, res, config)` in `apps/api/src/auth.ts`: synchronous Express cookie adapter for `@supabase/ssr` (HttpOnly, host-only, `SameSite=Lax`, `Path=/`, `Secure` on HTTPS).
+- `apps/api/src/provider-fetch.ts`: standard Web `fetch` adapter required by `@supabase/ssr`.
+- `apps/api/src/errors.ts`: `HttpError` for the Express error handler bridge.
+- Express middleware, input parsing, and safe `X-Request-Id` 500 serialization in `apps/api/src/app.ts` and `apps/api/src/listing-routes.ts`.
+- Existing Zod schemas in `@cents/contracts` and `apps/api/src/config.ts`.
+- Excluded: `@effect/platform-node`, a global Effect runtime, frontend Effect adoption, hosted Supabase RLS/rotation checks, and public ingress/deployment checks.
+
+## Verification gates
+
+Run `npm run typecheck`, `npm run lint`, `npm run test:api`, `npm test`, `npm run test:production`, `npm audit`, and `npm audit --omit=dev` sequentially against the local fixture. These local gates do not prove hosted Supabase RLS or provider refresh-token rotation behavior.
