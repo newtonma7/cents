@@ -4,15 +4,13 @@ import { createDraftSchema, draftFormSchema, draftIdSchema, invalidFieldsMessage
 import { requireSession } from "./auth.js";
 import type { ApiConfig } from "./config.js";
 import { HttpError } from "./errors.js";
-import {
-  createDraft, ListingReads, makeListingReads, saveDraft, type ListingReadFailure,
-} from "./listings.js";
+import { Listings, makeListings, type ListingFailure } from "./listings.js";
 
-async function runListingRead<A>(
+async function runListing<A>(
   session: Awaited<ReturnType<typeof requireSession>>,
-  program: Effect.Effect<A, ListingReadFailure, ListingReads>,
+  program: Effect.Effect<A, ListingFailure, Listings>,
 ): Promise<A> {
-  const provided = Effect.provideService(program, ListingReads, makeListingReads(session));
+  const provided = Effect.provideService(program, Listings, makeListings(session));
   return Effect.runPromise(Effect.mapError(provided, (failure) => {
     switch (failure._tag) {
       case "ListingReadUnavailable":
@@ -33,17 +31,17 @@ export function listingRoutes(config: ApiConfig) {
   const router = Router();
   router.get("/", async (req, res) => {
     const session = await requireSession(req, res, config);
-    const listings = await runListingRead(session, Effect.gen(function* () {
-      const reads = yield* ListingReads;
-      return yield* reads.list();
+    const listings = await runListing(session, Effect.gen(function* () {
+      const service = yield* Listings;
+      return yield* service.list();
     }));
     res.json({ listings });
   });
   router.get("/:id", async (req, res) => {
     const session = await requireSession(req, res, config);
-    const snapshot = await runListingRead(session, Effect.gen(function* () {
-      const reads = yield* ListingReads;
-      return yield* reads.get(req.params.id);
+    const snapshot = await runListing(session, Effect.gen(function* () {
+      const service = yield* Listings;
+      return yield* service.get(req.params.id);
     }));
     if (!snapshot) { res.status(404).json({ kind: "missing" }); return; }
     res.json({ kind: "loaded", snapshot });
@@ -54,7 +52,10 @@ export function listingRoutes(config: ApiConfig) {
     if (!command.success) throw new HttpError(422, invalidFieldsMessage);
     const fields = draftFormSchema.safeParse(command.data.fields);
     if (!fields.success) throw new HttpError(422, invalidFieldsMessage);
-    const result = await createDraft(session, { id: command.data.id, fields: fields.data });
+    const result = await runListing(session, Effect.gen(function* () {
+      const service = yield* Listings;
+      return yield* service.create({ id: command.data.id, fields: fields.data });
+    }));
     res.status(result.kind === "created" ? 201 : result.kind === "conflict" ? 409 : 503).json(result);
   });
   router.put("/:id", async (req, res) => {
@@ -65,9 +66,10 @@ export function listingRoutes(config: ApiConfig) {
     if (!command.success) throw new HttpError(422, invalidFieldsMessage);
     const fields = draftFormSchema.safeParse(command.data.fields);
     if (!fields.success) throw new HttpError(422, invalidFieldsMessage);
-    const result = await saveDraft(session, {
-      id: id.data, fields: fields.data,
-    });
+    const result = await runListing(session, Effect.gen(function* () {
+      const service = yield* Listings;
+      return yield* service.save({ id: id.data, fields: fields.data });
+    }));
     res.status(result.kind === "missing" ? 404 : result.kind === "error" ? 503 : 200).json(result);
   });
   return router;

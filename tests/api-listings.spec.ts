@@ -71,3 +71,33 @@ test("independent Express serves owned DTOs and recovers matching saves regardle
   const dashboard = await (await request.get(apiOrigin + "/api/listings")).json();
   expect(dashboard).toEqual({ listings: [{ id, title: "Changed", description: null }] });
 });
+
+test("create failure recovery preserves HTTP status and error contracts", async ({ request }) => {
+  await apiSignIn(request);
+  const fields = { ...emptyDraftInput, title: "Recovered draft", price_usd: "0.29" };
+  const create = (id: string) => request.post(apiOrigin + "/api/listings", {
+    headers: mutationHeaders, data: { id, fields },
+  });
+
+  const beforeCommitId = randomUUID();
+  expect((await request.post(fixtureOrigin + "/test/fault", { data: { mode: "before-commit" } })).status()).toBe(200);
+  const beforeCommit = await create(beforeCommitId);
+  expect(beforeCommit.status()).toBe(503);
+  expect(await beforeCommit.json()).toEqual({ kind: "error", message: "We could not save this draft. Try again." });
+  expect((await request.get(apiOrigin + "/api/listings/" + beforeCommitId)).status()).toBe(404);
+
+  const afterCommitId = randomUUID();
+  expect((await request.post(fixtureOrigin + "/test/fault", { data: { mode: "after-commit" } })).status()).toBe(200);
+  const afterCommit = await create(afterCommitId);
+  expect(afterCommit.status()).toBe(201);
+  expect(await afterCommit.json()).toEqual({ kind: "created" });
+  expect((await (await request.get(apiOrigin + "/api/listings/" + afterCommitId)).json()).snapshot.revision).toBe(1);
+
+  const unreadableId = randomUUID();
+  expect((await request.post(fixtureOrigin + "/test/fault", { data: { mode: "after-commit" } })).status()).toBe(200);
+  expect((await request.post(fixtureOrigin + "/test/fault", { data: { mode: "read-failure", count: 1 } })).status()).toBe(200);
+  const unreadable = await create(unreadableId);
+  expect(unreadable.status()).toBe(503);
+  expect(await unreadable.json()).toEqual({ kind: "error", message: "Could not load this draft." });
+  expect((await (await request.get(apiOrigin + "/api/listings/" + unreadableId)).json()).snapshot.revision).toBe(1);
+});
