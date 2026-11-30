@@ -20,11 +20,9 @@ const program = Effect.scoped(Effect.gen(function* () {
             };
             const onError = (error: NodeJS.ErrnoException) => {
                 server.off("listening", onListening);
-                const code = typeof error.code === "string" ? error.code : undefined;
+                const suffix = typeof error.code === "string" ? ` (${error.code})` : "";
                 resume(Effect.fail(new ServerListenError({
-                    message: code
-                        ? `API server failed to listen on port ${config.port} (${code}).`
-                        : `API server failed to listen on port ${config.port}.`,
+                    message: `API server failed to listen on port ${config.port}${suffix}.`,
                 })));
             };
             server.once("listening", onListening);
@@ -64,16 +62,10 @@ const program = Effect.scoped(Effect.gen(function* () {
         });
     });
 })).pipe(
-    Effect.catchTags({
-        InvalidApiConfig: (error) => Effect.sync(() => {
-            process.stderr.write(`${error.message}\n`);
-            process.exitCode = 1;
-        }),
-        ServerListenError: (error) => Effect.sync(() => {
-            process.stderr.write(`${error.message}\n`);
-            process.exitCode = 1;
-        }),
-    }),
+    Effect.catch((error) => Effect.sync(() => {
+        process.stderr.write(`${error.message}\n`);
+        process.exitCode = 1;
+    })),
 );
 
 void Effect.runPromise(program);
