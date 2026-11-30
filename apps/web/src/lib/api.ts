@@ -1,122 +1,169 @@
 import {
-  listingsSchema, loadedDraftSchema, mutationResultSchema, passwordUpdatedSchema, sentSchema, sessionSchema, signedInSchema,
-  type PasswordChange, type PasswordLogin,
-  type DraftInput, type DraftMutationResult,
+    listingsSchema,
+    loadedDraftSchema,
+    mutationResultSchema,
+    passwordUpdatedSchema,
+    sentSchema,
+    sessionSchema,
+    signedInSchema,
+    type DraftInput,
+    type DraftMutationResult,
+    type PasswordChange,
+    type PasswordLogin,
 } from "@cents/contracts";
 
 export class ApiError extends Error {
-  constructor(readonly status: number) { super("The API request failed."); }
+    constructor(readonly status: number) {
+        super("The API request failed.");
+    }
 }
 
 async function read<T>(
-  path: string,
-  schema: { parse(value: unknown): T },
-  init?: RequestInit,
-  statuses: readonly number[] = [200],
+    path: string,
+    schema: { parse(value: unknown): T },
+    init?: RequestInit,
+    statuses: readonly number[] = [200],
 ): Promise<T> {
-  const response = await fetch(path, {
-    ...init, credentials: "same-origin", cache: "no-store",
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
-  if (!statuses.includes(response.status)) throw new ApiError(response.status);
-  const body: unknown = await response.json();
-  return schema.parse(body);
+    const response = await fetch(path, {
+        ...init,
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    });
+    if (!statuses.includes(response.status)) {
+        throw new ApiError(response.status);
+    }
+    const body: unknown = await response.json();
+    return schema.parse(body);
 }
 
 export const session = () => read("/api/session", sessionSchema);
-export async function changePassword(input: PasswordChange): Promise<
-  { kind: "password-updated" } | { kind: "error"; message: string; reauthentication: boolean }
-> {
-  try {
-    return await read("/api/account/password", passwordUpdatedSchema, {
-      method: "PUT", body: JSON.stringify(input),
-    });
-  } catch (error) {
-    const status = error instanceof ApiError ? error.status : 0;
-    return {
-      kind: "error",
-      message: status === 401 ? "Your session is no longer valid. Sign in again before changing your password."
-        : status === 403 ? "Sign out, then sign in again with a fresh magic link. Complete any additional verification if prompted."
-        : status === 422 ? "Choose matching passwords of at least 12 characters that meet your account requirements."
-        : "We could not confirm the password change. Try signing in with the new password before retrying.",
-      reauthentication: status === 403,
-    };
-  }
-}
-export async function passwordLogin(input: PasswordLogin): Promise<
-  { kind: "signed-in" } | { kind: "error"; message: string }
-> {
-  try {
-    return await read("/api/auth/password", signedInSchema, {
-      method: "POST", body: JSON.stringify(input),
-    });
-  } catch (error) {
-    return {
-      kind: "error",
-      message: error instanceof ApiError && error.status === 401
-        ? "Email or password is incorrect."
-        : error instanceof ApiError && error.status === 422
-          ? "Enter a valid email address and password."
-          : "Sign-in is temporarily unavailable. Try again.",
-    };
-  }
-}
-export async function logout(): Promise<void> {
-  const response = await fetch("/api/auth/logout", {
-    method: "POST", credentials: "same-origin", cache: "no-store",
-    headers: { "Content-Type": "application/json" }, body: "{}",
-  });
-  if (response.status !== 204) throw new ApiError(response.status);
-}
+
 export const listDrafts = () => read("/api/listings", listingsSchema);
-export const getDraft = (id: string) => read("/api/listings/" + encodeURIComponent(id), loadedDraftSchema);
 
-export async function requestMagicLink(email: string): Promise<{ kind: "sent" } | { kind: "error"; message: string }> {
-  try {
-    return await read("/api/auth/magic-link", sentSchema, { method: "POST", body: JSON.stringify({ email }) });
-  } catch (error) {
-    return {
-      kind: "error",
-      message: error instanceof ApiError && error.status === 422
-        ? "Enter a valid email address." : "We could not send that link. Try again.",
-    };
-  }
+export const getDraft = (id: string) =>
+    read("/api/listings/" + encodeURIComponent(id), loadedDraftSchema);
+
+export async function changePassword(input: PasswordChange): Promise<
+    | { kind: "password-updated" }
+    | { kind: "error"; message: string; reauthentication: boolean }
+> {
+    try {
+        return await read("/api/account/password", passwordUpdatedSchema, {
+            method: "PUT",
+            body: JSON.stringify(input),
+        });
+    } catch (error) {
+        const status = error instanceof ApiError ? error.status : 0;
+        return {
+            kind: "error",
+            message: status === 401
+                ? "Your session is no longer valid. "
+                    + "Sign in again before changing your password."
+                : status === 403
+                    ? "Sign out, then sign in again with a fresh magic link. "
+                        + "Complete any additional verification if prompted."
+                    : status === 422
+                        ? "Choose matching passwords of at least 12 characters "
+                            + "that meet your account requirements."
+                        : "We could not confirm the password change. "
+                            + "Try signing in with the new password before retrying.",
+            reauthentication: status === 403,
+        };
+    }
 }
 
-export async function submitDraft(input:
-  | { mode: "create"; id: string; fields: DraftInput }
-  | { mode: "edit"; id: string; fields: DraftInput },
+export async function passwordLogin(input: PasswordLogin): Promise<
+    { kind: "signed-in" } | { kind: "error"; message: string }
+> {
+    try {
+        return await read("/api/auth/password", signedInSchema, {
+            method: "POST",
+            body: JSON.stringify(input),
+        });
+    } catch (error) {
+        const status = error instanceof ApiError ? error.status : 0;
+        return {
+            kind: "error",
+            message: status === 401
+                ? "Email or password is incorrect."
+                : status === 422
+                    ? "Enter a valid email address and password."
+                    : "Sign-in is temporarily unavailable. Try again.",
+        };
+    }
+}
+
+export async function logout(): Promise<void> {
+    const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+    });
+    if (response.status !== 204) {
+        throw new ApiError(response.status);
+    }
+}
+
+export async function requestMagicLink(email: string): Promise<
+    { kind: "sent" } | { kind: "error"; message: string }
+> {
+    try {
+        return await read("/api/auth/magic-link", sentSchema, {
+            method: "POST",
+            body: JSON.stringify({ email }),
+        });
+    } catch (error) {
+        return {
+            kind: "error",
+            message: error instanceof ApiError && error.status === 422
+                ? "Enter a valid email address."
+                : "We could not send that link. Try again.",
+        };
+    }
+}
+
+export async function submitDraft(
+    input:
+        | { mode: "create"; id: string; fields: DraftInput }
+        | { mode: "edit"; id: string; fields: DraftInput },
 ): Promise<DraftMutationResult> {
-  const creating = input.mode === "create";
-  try {
-    return await read(
-      creating ? "/api/listings" : "/api/listings/" + encodeURIComponent(input.id),
-      mutationResultSchema,
-      {
-        method: creating ? "POST" : "PUT",
-        body: JSON.stringify(creating ? { id: input.id, fields: input.fields }
-          : { fields: input.fields }),
-      },
-      [200, 201, 404, 409, 422],
-    );
-  } catch (error) {
-    return {
-      kind: "error",
-      message: error instanceof ApiError && error.status === 401 ? "Sign in to save a draft."
-        : creating ? "We could not save this draft. Try again."
-        : "We could not save this draft. Your changes are still here. Try again.",
-    };
-  }
+    const creating = input.mode === "create";
+    try {
+        return await read(
+            creating ? "/api/listings" : "/api/listings/" + encodeURIComponent(input.id),
+            mutationResultSchema,
+            {
+                method: creating ? "POST" : "PUT",
+                body: JSON.stringify(
+                    creating ? { id: input.id, fields: input.fields } : { fields: input.fields },
+                ),
+            },
+            [200, 201, 404, 409, 422],
+        );
+    } catch (error) {
+        return {
+            kind: "error",
+            message: error instanceof ApiError && error.status === 401
+                ? "Sign in to save a draft."
+                : creating
+                    ? "We could not save this draft. Try again."
+                    : "We could not save this draft. Your changes are still here. Try again.",
+        };
+    }
 }
 
 export async function loadDraft(id: string) {
-  try {
-    return await getDraft(id);
-  } catch (error) {
-    return {
-      kind: "error" as const,
-      message: error instanceof ApiError && error.status === 404 ? "This draft is no longer available."
-        : "We could not load this draft. Your changes are still here. Try again.",
-    };
-  }
+    try {
+        return await getDraft(id);
+    } catch (error) {
+        return {
+            kind: "error" as const,
+            message: error instanceof ApiError && error.status === 404
+                ? "This draft is no longer available."
+                : "We could not load this draft. Your changes are still here. Try again.",
+        };
+    }
 }
