@@ -19,17 +19,20 @@ const FEATURES = [
     {
         index: "01",
         title: "Canonical Listing",
-        body: "Draft each garment once with measurements, condition, and photos in one marketplace-neutral record.",
+        body: "Draft each garment once with measurements, condition, and photos in one " +
+            "marketplace-neutral record.",
     },
     {
         index: "02",
         title: "Marketplace Override",
-        body: "Adjust price, taxonomy, and presentation per marketplace without duplicating physical facts.",
+        body: "Adjust price, taxonomy, and presentation per marketplace without duplicating " +
+            "physical facts.",
     },
     {
         index: "03",
         title: "Publish Run",
-        body: "Publish through your own Paired Browser and Marketplace Sessions. You review every listing before it goes live.",
+        body: "Publish through your own Paired Browser and Marketplace Sessions. You review " +
+            "every listing before it goes live.",
     },
 ];
 
@@ -47,7 +50,8 @@ const DEMO_STEPS = [
     {
         step: "03",
         label: "Publish Run",
-        detail: "Paired Browser opens each Marketplace Session with fields prefilled for your final review.",
+        detail: "Paired Browser opens each Marketplace Session with fields prefilled for your " +
+            "final review.",
     },
 ];
 
@@ -211,7 +215,8 @@ export default function SignIn({ initialError }: { initialError: string }) {
                                 </span>
                             </div>
                             <p className="brutal-plan-sub">
-                                For high-volume resellers moving inventory across marketplaces daily.
+                                For high-volume resellers moving inventory across marketplaces
+                                daily.
                             </p>
                             <ul className="brutal-plan-list">
                                 <li>Unlimited Canonical Listings</li>

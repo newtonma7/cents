@@ -18,15 +18,17 @@ export function createApp(config: ApiConfig) {
         res: Response,
         run: (auth: Auth["Service"]) => Effect.Effect<A, AuthFailure>,
         unauthenticatedMessage?: string,
-    ) => runAuth(
-        req,
-        res,
-        config,
-        Effect.gen(function* () {
-            return yield* run(yield* Auth);
-        }),
-        unauthenticatedMessage,
-    );
+    ) => {
+        return runAuth(
+            req,
+            res,
+            config,
+            Effect.gen(function* () {
+                return yield* run(yield* Auth);
+            }),
+            unauthenticatedMessage,
+        );
+    };
 
     app.disable("x-powered-by");
     app.get("/healthz", (_req, res) => {
