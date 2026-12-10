@@ -7,3 +7,20 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# Frontend Design Conventions
+
+## Aesthetic
+- Minimal brutalist: warm cream paper (`#fbf7f5`), ink black (`#0a0a0a`), muted body copy (`#4b484a`), `1.5px solid #0a0a0a` borders, and `0px` border radius.
+- Use pastel pink (`#ffd1e6`) and rose pink (`#ec4899`) sparingly as highlighter accents (offset bar behind hero `cents`, hard offset shadows, focus rings, active tags).
+- Keep layouts generous, structured with hairline grids, and free of soft drop shadows or gradients.
+
+## Typography
+- **Logo & hero wordmark** (lowercase `cents`): `Archivo Black` (`--font-archivo-black`, `font-weight: 400`, tight negative tracking).
+- **Headers, navigation, buttons, tags & inputs**: `IBM Plex Mono` (`--font-ibm-plex-mono`).
+- **App interface & body copy**: `Neue Haas Grotesk` (`"Neue Haas Grotesk Display Pro", "Neue Haas Grotesk Text Pro", "Neue Haas Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif`).
+- **ASCII art / canvas**: `JetBrains Mono` (`--font-jetbrains-mono`, resolved via `getComputedStyle` after `document.fonts.ready`).
+
+## Components & Copy
+- Use `@ui-sdk/react/<component>` primitives (never hand-roll dialogs, menus, tabs, or popovers) with `@import "@ui-sdk/core/layer.css";` first in `globals.css`.
+- Respect `prefers-reduced-motion: reduce` for canvas and animation effects.
