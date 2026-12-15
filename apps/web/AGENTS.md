@@ -22,5 +22,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **ASCII art / canvas**: `JetBrains Mono` (`--font-jetbrains-mono`, resolved via `getComputedStyle` after `document.fonts.ready`).
 
 ## Components & Copy
-- Use `@ui-sdk/react/<component>` primitives (never hand-roll dialogs, menus, tabs, or popovers) with `@import "@ui-sdk/core/layer.css";` first in `globals.css`.
+- Use shadcn components from `@/components/ui/*` (add via `cd apps/web && npx shadcn@latest add <component>`) rather than hand-rolling dialogs, menus, tabs, or popovers.
 - Respect `prefers-reduced-motion: reduce` for canvas and animation effects.

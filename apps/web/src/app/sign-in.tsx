@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
     Dialog,
-    DialogBackdrop,
     DialogClose,
     DialogContent,
     DialogDescription,
     DialogTitle,
     DialogTrigger,
-} from "@ui-sdk/react/dialog";
+} from "@/components/ui/dialog";
 import { ApiError, requestMagicLink, session } from "@/lib/api";
 import PiggyCanvas from "./piggy-canvas";
 
@@ -129,8 +128,7 @@ export default function SignIn({ initialError }: { initialError: string }) {
                             <DialogTrigger className="brutal-btn-secondary">
                                 ▶ see demo
                             </DialogTrigger>
-                            <DialogBackdrop className="brutal-dialog-backdrop" />
-                            <DialogContent className="brutal-dialog">
+                            <DialogContent className="brutal-dialog" showCloseButton={false}>
                                 <div className="brutal-dialog-head">
                                     <span className="brutal-mono-tag">walkthrough</span>
                                     <DialogClose

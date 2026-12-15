@@ -56,38 +56,6 @@ const centsPlugin = {
                 };
             },
         },
-        "no-ui-sdk-as-prop": {
-            meta: {
-                type: "problem",
-                messages: {
-                    noAs: "Use the render prop instead of as on @ui-sdk/react components.",
-                },
-            },
-            create(context) {
-                const imported = new Set();
-                return {
-                    ImportDeclaration(node) {
-                        if (typeof node.source.value === "string" &&
-                            node.source.value.startsWith("@ui-sdk/react/")) {
-                            for (const spec of node.specifiers) {
-                                imported.add(spec.local.name);
-                            }
-                        }
-                    },
-                    JSXOpeningElement(node) {
-                        if (node.name.type !== "JSXIdentifier" || !imported.has(node.name.name)) {
-                            return;
-                        }
-                        const asAttr = node.attributes.find(
-                            (attr) => attr.type === "JSXAttribute" && attr.name.name === "as",
-                        );
-                        if (asAttr) {
-                            context.report({ node: asAttr, messageId: "noAs" });
-                        }
-                    },
-                };
-            },
-        },
         "no-index-key": {
             meta: {
                 type: "problem",
@@ -173,14 +141,7 @@ export default defineConfig([
         files: ["apps/web/**/*.{ts,tsx,js,jsx,mjs}"],
         rules: {
             "no-restricted-imports": ["error", {
-                paths: [
-                    "server-only", "next/headers", "next/server",
-                    {
-                        name: "@ui-sdk/react",
-                        message: "Import components from @ui-sdk/react/<component> instead of " +
-                            "the package root.",
-                    },
-                ],
+                paths: ["server-only", "next/headers", "next/server"],
                 patterns: [
                     {
                         group: [
@@ -189,10 +150,6 @@ export default defineConfig([
                             "@/lib/listings/server",
                         ],
                         message: "Frontend code cannot import backend or Supabase internals.",
-                    },
-                    {
-                        group: ["@ui-sdk/core/internal/*"],
-                        message: "Do not import from @ui-sdk/core/internal/*.",
                     },
                 ],
             }],
@@ -205,7 +162,7 @@ export default defineConfig([
                     selector: "JSXAttribute[name.name='role']" +
                         "[value.value=/^(listbox|menu|dialog|tablist|separator|switch|" +
                         "slider|radiogroup|toolbar|tree)$/]",
-                    message: "Use the matching @ui-sdk/react/<component> instead of " +
+                    message: "Use a shadcn component from @/components/ui/* instead of " +
                         "hand-rolling this ARIA role.",
                 },
             ],
@@ -227,8 +184,14 @@ export default defineConfig([
         plugins: { cents: centsPlugin },
         rules: {
             "@next/next/no-html-link-for-pages": "off",
-            "cents/no-ui-sdk-as-prop": "error",
             "cents/no-index-key": "error",
+        },
+    },
+    {
+        files: ["apps/web/src/components/ui/**/*.{ts,tsx}"],
+        rules: {
+            indent: "off",
+            "max-len": "off",
         },
     },
     globalIgnores([
