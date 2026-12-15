@@ -28,13 +28,19 @@ import {
 import { makePhotoStorage, PhotoStorage } from "./photo-storage.js";
 
 function runListing<A>(
+    config: ApiConfig,
     session: AuthSession,
     run: (service: Listings["Service"]) => Effect.Effect<A, ListingFailure>,
 ): Promise<A> {
     const program = Effect.gen(function* () {
         return yield* run(yield* Listings);
     });
-    const provided = Effect.provideService(program, Listings, makeListings(session));
+    const photoStorage = config.r2 ? makePhotoStorage(config.r2) : undefined;
+    const provided = Effect.provideService(
+        program,
+        Listings,
+        makeListings({ ...session, photoStorage }),
+    );
     return Effect.runPromise(Effect.mapError(provided, (failure) => {
         switch (failure._tag) {
             case "ListingReadUnavailable":
@@ -219,12 +225,12 @@ export function createApp(config: ApiConfig) {
         res.json({ seller });
     }));
     app.get("/api/listings", withSession(async (_req, res, session) => {
-        const listings = await runListing(session, (service) => service.list());
+        const listings = await runListing(config, session, (service) => service.list());
         res.json({ listings });
     }));
     app.get("/api/listings/:id", withSession(async (req, res, session) => {
         const id = String(req.params.id);
-        const snapshot = await runListing(session, (service) => service.get(id));
+        const snapshot = await runListing(config, session, (service) => service.get(id));
         if (!snapshot) {
             res.status(404).json({ kind: "missing" });
             return;
@@ -240,7 +246,7 @@ export function createApp(config: ApiConfig) {
         if (!fields.success) {
             throw new HttpError(422, invalidFieldsMessage);
         }
-        const result = await runListing(session, (service) =>
+        const result = await runListing(config, session, (service) =>
             service.create({ id: command.data.id, fields: fields.data }),
         );
         const status = result.kind === "created"
@@ -262,7 +268,7 @@ export function createApp(config: ApiConfig) {
         if (!fields.success) {
             throw new HttpError(422, invalidFieldsMessage);
         }
-        const result = await runListing(session, (service) =>
+        const result = await runListing(config, session, (service) =>
             service.save({ id: id.data, fields: fields.data }),
         );
         const status = result.kind === "missing"

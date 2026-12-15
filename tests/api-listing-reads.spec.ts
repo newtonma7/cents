@@ -34,7 +34,16 @@ test("listing reads preserve their HTTP DTOs and status contracts", async ({ req
   const collection = await request.get(apiOrigin + "/api/listings");
   expect(collection.status()).toBe(200);
   expect(await collection.json()).toEqual({
-    listings: [{ id, title: "Read contract", description: validDraftInput.description }],
+    listings: [{
+      id,
+      title: "Read contract",
+      description: validDraftInput.description,
+      garment_type: "shirt",
+      size_system: "UK",
+      size_label: "M",
+      price_usd_cents: 125,
+      coverPhotoUrl: null,
+    }],
   });
   expect(collection.headers()).toMatchObject(privateHeaders);
 
@@ -109,12 +118,30 @@ test("listing GET refreshes expired sessions and isolates concurrent seller cook
     ]);
     expect(collectionA.status()).toBe(200);
     expect(await collectionA.json()).toEqual({
-      listings: [{ id: idA, title: "Seller A private listing", description: validDraftInput.description }],
+      listings: [{
+        id: idA,
+        title: "Seller A private listing",
+        description: validDraftInput.description,
+        garment_type: "shirt",
+        size_system: "UK",
+        size_label: "M",
+        price_usd_cents: 125,
+        coverPhotoUrl: null,
+      }],
     });
     expect(collectionB.status()).toBe(200);
     expect(collectionB.headers()["set-cookie"]).toContain("Max-Age=34560000");
     expect(await collectionB.json()).toEqual({
-      listings: [{ id: idB, title: "Seller B private listing", description: validDraftInput.description }],
+      listings: [{
+        id: idB,
+        title: "Seller B private listing",
+        description: validDraftInput.description,
+        garment_type: "shirt",
+        size_system: "UK",
+        size_label: "M",
+        price_usd_cents: 125,
+        coverPhotoUrl: null,
+      }],
     });
 
     const [detailA, detailB] = await Promise.all([
@@ -124,10 +151,28 @@ test("listing GET refreshes expired sessions and isolates concurrent seller cook
     expect((await detailA.json()).snapshot).toMatchObject({ id: idA, fields: { title: "Seller A private listing" } });
     expect((await detailB.json()).snapshot).toMatchObject({ id: idB, fields: { title: "Seller B private listing" } });
     expect(await (await contextA.get(apiOrigin + "/api/listings")).json()).toEqual({
-      listings: [{ id: idA, title: "Seller A private listing", description: validDraftInput.description }],
+      listings: [{
+        id: idA,
+        title: "Seller A private listing",
+        description: validDraftInput.description,
+        garment_type: "shirt",
+        size_system: "UK",
+        size_label: "M",
+        price_usd_cents: 125,
+        coverPhotoUrl: null,
+      }],
     });
     expect(await (await contextB.get(apiOrigin + "/api/listings")).json()).toEqual({
-      listings: [{ id: idB, title: "Seller B private listing", description: validDraftInput.description }],
+      listings: [{
+        id: idB,
+        title: "Seller B private listing",
+        description: validDraftInput.description,
+        garment_type: "shirt",
+        size_system: "UK",
+        size_label: "M",
+        price_usd_cents: 125,
+        coverPhotoUrl: null,
+      }],
     });
   } finally {
     await contextA.dispose();

@@ -64,11 +64,31 @@ test("listing service uses the real SDK query builder and keeps its read project
   const listingEffect = listings.list();
   expect(requests).toHaveLength(0);
   expect(await Effect.runPromise(listingEffect)).toEqual([
-    { id: listingId, title: "Stored title", description: baseFields.description },
-    { id: "55555555-5555-4555-8555-555555555555", title: "Second", description: baseFields.description },
+    {
+      id: listingId,
+      title: "Stored title",
+      description: baseFields.description,
+      garment_type: baseFields.garment_type,
+      size_system: baseFields.size_system,
+      size_label: baseFields.size_label,
+      price_usd_cents: baseFields.price_usd_cents,
+      coverPhotoUrl: null,
+    },
+    {
+      id: "55555555-5555-4555-8555-555555555555",
+      title: "Second",
+      description: baseFields.description,
+      garment_type: baseFields.garment_type,
+      size_system: baseFields.size_system,
+      size_label: baseFields.size_label,
+      price_usd_cents: baseFields.price_usd_cents,
+      coverPhotoUrl: null,
+    },
   ]);
   expect(requests).toHaveLength(1);
-  expect(requests[0].searchParams.get("select")).toBe("id,seller_id,title,description");
+  expect(requests[0].searchParams.get("select")).toBe(
+    "id,seller_id,title,description,garment_type,size_system,size_label,price_usd_cents",
+  );
   expect(requests[0].searchParams.get("order")).toBe("created_at.desc");
   expect(requests[0].searchParams.has("seller_id")).toBe(false);
 
@@ -338,10 +358,28 @@ test("concurrent listing capabilities keep collection and detail reads with thei
   const collectionB = Effect.runPromise(Effect.provideService(collectionProgram, Listings, serviceB));
   await bothCollectionsArrived;
   calls[1].release();
-  expect(await collectionB).toEqual([{ id: listingIdB, title: "Seller B listing", description: baseFields.description }]);
+  expect(await collectionB).toEqual([{
+    id: listingIdB,
+    title: "Seller B listing",
+    description: baseFields.description,
+    garment_type: baseFields.garment_type,
+    size_system: baseFields.size_system,
+    size_label: baseFields.size_label,
+    price_usd_cents: baseFields.price_usd_cents,
+    coverPhotoUrl: null,
+  }]);
   expect(collectionASettled).toBe(false);
   calls[0].release();
-  expect(await collectionA).toEqual([{ id: listingId, title: "Seller A listing", description: baseFields.description }]);
+  expect(await collectionA).toEqual([{
+    id: listingId,
+    title: "Seller A listing",
+    description: baseFields.description,
+    garment_type: baseFields.garment_type,
+    size_system: baseFields.size_system,
+    size_label: baseFields.size_label,
+    price_usd_cents: baseFields.price_usd_cents,
+    coverPhotoUrl: null,
+  }]);
 
   const detailA = Effect.runPromise(Effect.provideService(detailProgram(listingId), Listings, serviceA))
     .then((value) => { detailASettled = true; return value; });

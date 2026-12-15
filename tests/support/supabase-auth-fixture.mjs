@@ -444,11 +444,13 @@ const server = createServer(async (request, response) => {
       const id = url.searchParams.get("id")?.replace(/^eq\./, "");
       const listingId = url.searchParams.get("listing_id")?.replace(/^eq\./, "");
       const status = url.searchParams.get("status")?.replace(/^eq\./, "");
+      const position = url.searchParams.get("position")?.replace(/^eq\./, "");
       const ltCreated = url.searchParams.get("created_at")?.replace(/^lt\./, "");
       let rows = [...listingPhotos.values()].filter((row) => row.seller_id === seller.id);
       if (id) rows = rows.filter((row) => row.id === id);
       if (listingId) rows = rows.filter((row) => row.listing_id === listingId);
       if (status) rows = rows.filter((row) => row.status === status);
+      if (position !== undefined) rows = rows.filter((row) => String(row.position) === position);
       if (ltCreated) rows = rows.filter((row) => row.created_at < ltCreated);
       rows.sort((left, right) => (left.position ?? 999) - (right.position ?? 999));
       const acceptsObject = request.headers.accept?.includes("vnd.pgrst.object");

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Context, Data, Effect } from "effect";
+import { Context, Data, Effect, Option } from "effect";
 import { z } from "zod";
 import type { SessionClient } from "./auth.js";
 import type { Seller } from "@cents/contracts";
@@ -25,14 +25,23 @@ import {
 } from "@cents/contracts";
 import { PhotoStorage, type PhotoStorageUnavailable } from "./photo-storage.js";
 
-const dashboardColumns = "id, seller_id, title, description";
+const dashboardColumns = "id, seller_id, title, description, garment_type, size_system, "
+    + "size_label, price_usd_cents";
 const fieldColumns = Object.keys(draftFieldsSchema.shape).join(", ");
 const snapshotColumns = `id, seller_id, ${fieldColumns}, revision, created_at, updated_at`;
 const listingOwnerSchema = z.object({ id: draftIdSchema, seller_id: z.string().uuid() });
 const dashboardSchema = listingOwnerSchema.extend(draftFieldsSchema.pick({
     title: true,
     description: true,
+    garment_type: true,
+    size_system: true,
+    size_label: true,
+    price_usd_cents: true,
 }).shape);
+const coverPhotoRowSchema = z.object({
+    listing_id: draftIdSchema,
+    storage_key: z.string().min(1),
+});
 const snapshotSchema = listingOwnerSchema.extend(draftFieldsSchema.shape).extend({
     revision: revisionSchema,
     created_at: z.iso.datetime({ offset: true }),
@@ -77,7 +86,11 @@ function parseSnapshot(data: unknown): Effect.Effect<DraftSnapshot, InvalidListi
     });
 }
 
-export function makeListings({ client: supabase, seller }: ListingSession): Listings["Service"] {
+export function makeListings(
+    { client: supabase, seller, photoStorage }: ListingSession & {
+        photoStorage?: PhotoStorage["Service"];
+    },
+): Listings["Service"] {
     const sellerId = seller.id;
     const readSnapshot = (
         id: DraftSnapshot["id"],
@@ -111,14 +124,59 @@ export function makeListings({ client: supabase, seller }: ListingSession): List
             if (!Array.isArray(data)) {
                 return yield* new InvalidListingData({ operation: "collection" });
             }
-            return data.flatMap((row: unknown) => {
+            const rows = data.flatMap((row: unknown) => {
                 const listing = dashboardSchema.safeParse(row);
                 if (!listing.success || listing.data.seller_id !== sellerId) {
                     return [];
                 }
-                const { id, title, description } = listing.data;
-                return [{ id, title, description }];
+                const {
+                    id,
+                    title,
+                    description,
+                    garment_type,
+                    size_system,
+                    size_label,
+                    price_usd_cents,
+                } = listing.data;
+                return [{
+                    id,
+                    title,
+                    description,
+                    garment_type,
+                    size_system,
+                    size_label,
+                    price_usd_cents,
+                }];
             });
+            const coverUrls = new Map<string, string>();
+            if (photoStorage && rows.length > 0) {
+                const { data: covers, error: coverError } = yield* Effect.promise(() =>
+                    supabase.from("listing_photos")
+                        .select("listing_id, storage_key")
+                        .eq("seller_id", sellerId)
+                        .eq("status", "ready")
+                        .eq("position", 0),
+                );
+                if (!coverError && Array.isArray(covers)) {
+                    const listingIds = new Set(rows.map((row) => row.id));
+                    for (const raw of covers) {
+                        const cover = coverPhotoRowSchema.safeParse(raw);
+                        if (!cover.success || !listingIds.has(cover.data.listing_id)) {
+                            continue;
+                        }
+                        const signed = yield* Effect.option(
+                            photoStorage.signRead(cover.data.storage_key),
+                        );
+                        if (Option.isSome(signed)) {
+                            coverUrls.set(cover.data.listing_id, signed.value);
+                        }
+                    }
+                }
+            }
+            return rows.map((row) => ({
+                ...row,
+                coverPhotoUrl: coverUrls.get(row.id) ?? null,
+            }));
         }),
         get: (id) => Effect.gen(function* () {
             const parsedId = draftIdSchema.safeParse(id);

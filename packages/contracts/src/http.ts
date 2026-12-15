@@ -60,7 +60,15 @@ export const saveDraftSchema = z.strictObject({
 
 export const draftSummarySchema = z.strictObject({
     id: draftIdSchema,
-    ...draftFieldsSchema.pick({ title: true, description: true }).shape,
+    ...draftFieldsSchema.pick({
+        title: true,
+        description: true,
+        garment_type: true,
+        size_system: true,
+        size_label: true,
+        price_usd_cents: true,
+    }).shape,
+    coverPhotoUrl: z.url({ protocol: /^https?$/ }).nullable(),
 });
 export type DraftSummary = z.infer<typeof draftSummarySchema>;
 
