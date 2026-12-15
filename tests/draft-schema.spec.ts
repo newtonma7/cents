@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import {
     conditions, draftFieldsSchema, draftFormSchema, draftInput, draftInputSchema,
-    garmentTypes, packageSizes, sizeLabels, sizeSystems,
+    garmentTypes, packageSizes, publishableDraftFieldsSchema, sizeLabels, sizeSystems,
 } from "@cents/contracts";
 import { validDraftInput } from "./support/api";
 
@@ -22,7 +22,7 @@ test("form vocabularies match database constraints", () => {
     }
 });
 
-test("each required field is a wire string and rejects empty or whitespace-only input", () => {
+test("draft saves allow blank fields while publishable schema requires all 8 core fields", () => {
     for (const field of Object.keys(validDraftInput)) {
         const missing = Object.fromEntries(
             Object.entries(validDraftInput).filter(([name]) => name !== field),
@@ -33,9 +33,16 @@ test("each required field is a wire string and rejects empty or whitespace-only 
         for (const value of ["", " \t\n ", "\uFEFF\u202F\t"]) {
             const input = { ...validDraftInput, [field]: value };
             expect(draftInputSchema.safeParse(input).success, field).toBe(true);
-            expect(draftFormSchema.safeParse(input).success, field).toBe(false);
+            const parsed = draftFormSchema.safeParse(input);
+            expect(parsed.success, field).toBe(true);
+            if (parsed.success) {
+                expect(publishableDraftFieldsSchema.safeParse(parsed.data).success, field)
+                    .toBe(false);
+            }
         }
     }
+    const full = draftFormSchema.parse(validDraftInput);
+    expect(publishableDraftFieldsSchema.safeParse(full).success).toBe(true);
 });
 
 test("standard size labels and optional package sizes round-trip independently", () => {
