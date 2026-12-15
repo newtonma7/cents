@@ -80,7 +80,9 @@ function requiredText(max: number) {
     );
 }
 
-export const draftFieldsSchema = z.object({
+const priceCentsSchema = z.number().int().min(0).max(2147483647);
+
+export const publishableDraftFieldsSchema = z.object({
     title: requiredText(160),
     description: requiredText(5000),
     garment_type: garmentTypeSchema,
@@ -88,7 +90,20 @@ export const draftFieldsSchema = z.object({
     size_label: sizeLabelSchema,
     condition: conditionSchema,
     brand: requiredText(160),
-    price_usd_cents: z.number().int().min(0).max(2147483647),
+    price_usd_cents: priceCentsSchema,
+    package_size: packageSizeSchema.nullable(),
+});
+export type PublishableDraftFields = z.infer<typeof publishableDraftFieldsSchema>;
+
+export const draftFieldsSchema = z.object({
+    title: requiredText(160).nullable(),
+    description: requiredText(5000).nullable(),
+    garment_type: garmentTypeSchema.nullable(),
+    size_system: sizeSystemSchema.nullable(),
+    size_label: sizeLabelSchema.nullable(),
+    condition: conditionSchema.nullable(),
+    brand: requiredText(160).nullable(),
+    price_usd_cents: priceCentsSchema.nullable(),
     package_size: packageSizeSchema.nullable(),
 });
 export type DraftFields = z.infer<typeof draftFieldsSchema>;
@@ -107,15 +122,18 @@ export const draftInputSchema = z.strictObject({
 export type DraftInput = z.infer<typeof draftInputSchema>;
 export const draftInputFieldNames = draftInputSchema.keyof().options;
 
-const usdPriceSchema = z.string()
-    .regex(/^\d{1,8}(?:\.\d{1,2})?$/)
-    .transform((value) => {
-        const [dollars, fraction = ""] = value.split(".");
-        const cents = BigInt(dollars) * BigInt(100)
-            + BigInt(fraction.padEnd(2, "0"));
-        return Number(cents);
-    })
-    .pipe(draftFieldsSchema.shape.price_usd_cents);
+const usdPriceSchema = z.union([
+    z.null(),
+    z.string()
+        .regex(/^\d{1,8}(?:\.\d{1,2})?$/)
+        .transform((value) => {
+            const [dollars, fraction = ""] = value.split(".");
+            const cents = BigInt(dollars) * BigInt(100)
+                + BigInt(fraction.padEnd(2, "0"));
+            return Number(cents);
+        })
+        .pipe(priceCentsSchema),
+]);
 
 export const draftFormSchema = z.preprocess((input) => {
     if (typeof input !== "object" || input === null) {
@@ -159,11 +177,18 @@ export type SaveDraftResult = Exclude<
 
 export function draftInput(
     { price_usd_cents: cents, package_size, ...fields }: DraftFields,
-) {
-    const fraction = String(cents % 100).padStart(2, "0");
+): Required<DraftInput> {
     return {
-        ...fields,
-        price_usd: `${Math.floor(cents / 100)}.${fraction}`,
+        title: fields.title ?? "",
+        description: fields.description ?? "",
+        garment_type: fields.garment_type ?? "",
+        size_system: fields.size_system ?? "",
+        size_label: fields.size_label ?? "",
+        condition: fields.condition ?? "",
+        brand: fields.brand ?? "",
+        price_usd: cents === null
+            ? ""
+            : `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`,
         package_size: package_size ?? "",
     };
 }

@@ -35,7 +35,10 @@ async function loadListings() {
     return { seller, listings };
 }
 
-function formatPrice(cents: number): string {
+function formatPrice(cents: number | null): string {
+    if (cents === null) {
+        return "—";
+    }
     const dollars = Math.floor(cents / 100);
     const remainder = cents % 100;
     return remainder === 0
@@ -44,7 +47,10 @@ function formatPrice(cents: number): string {
 }
 
 function formatSize(listing: DraftSummary): string {
-    return listing.size_system === "One size" ? "OS" : listing.size_label;
+    if (listing.size_system === "One size") {
+        return "OS";
+    }
+    return listing.size_label ?? "—";
 }
 
 export default function ListingsPage() {
@@ -62,9 +68,11 @@ export default function ListingsPage() {
     const trimmed = query.trim().toLowerCase();
     const filtered = trimmed
         ? listings.filter((listing) =>
-            listing.title.toLowerCase().includes(trimmed)
-            || listing.description.toLowerCase().includes(trimmed)
-            || garmentTypeLabels[listing.garment_type].toLowerCase().includes(trimmed),
+            (listing.title ?? "").toLowerCase().includes(trimmed)
+            || (listing.description ?? "").toLowerCase().includes(trimmed)
+            || (listing.garment_type
+                ? garmentTypeLabels[listing.garment_type].toLowerCase().includes(trimmed)
+                : false),
         )
         : listings;
 
@@ -268,7 +276,10 @@ export default function ListingsPage() {
                                                         onCheckedChange={(value) =>
                                                             toggleOne(listing.id, value)
                                                         }
-                                                        aria-label={`Select ${listing.title}`}
+                                                        aria-label={
+                                                            "Select "
+                                                            + (listing.title ?? "Untitled draft")
+                                                        }
                                                     />
                                                 </TableCell>
                                                 <TableCell className="whitespace-normal">
@@ -316,7 +327,7 @@ export default function ListingsPage() {
                                                                     "hover:underline",
                                                                 )}
                                                             >
-                                                                {listing.title}
+                                                                {listing.title ?? "Untitled draft"}
                                                             </a>
                                                             <span
                                                                 className={cn(
@@ -330,7 +341,9 @@ export default function ListingsPage() {
                                                     </div>
                                                 </TableCell>
                                                 <TableCell className="text-muted-foreground">
-                                                    {garmentTypeLabels[listing.garment_type]}
+                                                    {listing.garment_type
+                                                        ? garmentTypeLabels[listing.garment_type]
+                                                        : "—"}
                                                 </TableCell>
                                                 <TableCell className="font-mono font-semibold">
                                                     {formatPrice(listing.price_usd_cents)}

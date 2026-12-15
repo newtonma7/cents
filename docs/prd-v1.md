@@ -70,7 +70,8 @@ The repository already provides the foundation for V1:
 4. Saving/editing photos persists ordered photo metadata tied to the Canonical Listing and Seller.
 
 **Requirements:**
-- **Formats & limits:** Accept JPEG, PNG, and WebP. Enforce max file size (e.g., 10 MB per photo) and photo count (min 1 required before a Publish Run; max 10 per Canonical Listing to stay within both Depop and Facebook Marketplace limits—Depop supports up to 8 photos, so a Publish Run to Depop uses the first 8 in order and warns the Seller if more than 8 are attached).
+- **Formats & limits:** Accept JPEG, PNG, and WebP (iOS Safari automatically converts iPhone HEIC photos to JPEG on selection). Enforce max file size (10 MB per photo) and photo count (min 1 required before a Publish Run; max 10 per Canonical Listing to stay within both Depop and Facebook Marketplace limits—Depop supports up to 8 photos, so a Publish Run to Depop uses the first 8 in order and warns the Seller if more than 8 are attached).
+- **Incomplete drafts (phone → computer workflow):** Sellers can save a Canonical Listing draft with incomplete/blank text fields (for example, uploading photos from their phone and finishing details later on desktop). All 8 core fields (`title`, `description`, `garment_type`, `size_system`, `size_label`, `condition`, `brand`, `price_usd_cents`) are enforced at Publish Run pre-flight via `publishableDraftFieldsSchema`.
 - **Ordering:** Deterministic `position` integer (`0..N-1`) preserved across reloads and exposed to the Paired Browser in exact order.
 - **Access control:** Photos are private by default and accessible only to the owning Seller (and their active Paired Browser via short-lived signed download URLs scoped to a Publish Run).
 - **Deletion:** Removing a photo removes the DB record and schedules/executes object deletion so orphaned files do not accumulate.
