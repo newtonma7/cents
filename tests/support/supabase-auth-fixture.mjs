@@ -14,6 +14,8 @@ const passwordAccounts = new Map([
   ["seller-two@example.com", "fixture-password-two"],
 ]);
 const listings = new Map();
+const listingPhotos = new Map();
+const r2Objects = new Map();
 let messageNumber = 0;
 let nextMutationFault = null;
 let nextReadFaults = 0;
@@ -42,6 +44,15 @@ function readJson(request) {
         reject(error);
       }
     });
+    request.on("error", reject);
+  });
+}
+
+function readBuffer(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => resolve(Buffer.concat(chunks)));
     request.on("error", reject);
   });
 }
@@ -339,6 +350,220 @@ const server = createServer(async (request, response) => {
       json(response, 200, acceptsObject ? rows[0] : rows);
       return;
     }
+  }
+
+  if (url.pathname.startsWith("/cents-photos/")) {
+    const cors = {
+      "access-control-allow-origin": "http://127.0.0.1:3000",
+      "access-control-allow-methods": "GET, PUT, HEAD, DELETE, OPTIONS",
+      "access-control-allow-headers": "content-type",
+    };
+    if (request.method === "OPTIONS") {
+      response.writeHead(204, cors).end();
+      return;
+    }
+    const key = decodeURIComponent(url.pathname.slice("/cents-photos/".length));
+    if (request.method === "PUT") {
+      if (!url.searchParams.get("X-Amz-Signature")) {
+        response.writeHead(403, cors).end();
+        return;
+      }
+      const body = await readBuffer(request);
+      const mimeType = (request.headers["content-type"] ?? "application/octet-stream").split(";")[0].trim();
+      r2Objects.set(key, { body, mimeType, byteSize: body.length });
+      response.writeHead(200, cors).end();
+      return;
+    }
+    if (request.method === "GET") {
+      if (!url.searchParams.get("X-Amz-Signature")) {
+        response.writeHead(403, cors).end();
+        return;
+      }
+      const object = r2Objects.get(key);
+      if (!object) {
+        response.writeHead(404, cors).end();
+        return;
+      }
+      response.writeHead(200, {
+        ...cors,
+        "content-type": object.mimeType,
+        "content-length": String(object.byteSize),
+      });
+      response.end(object.body);
+      return;
+    }
+    if (request.method === "HEAD") {
+      const object = r2Objects.get(key);
+      if (!object) {
+        response.writeHead(404).end();
+        return;
+      }
+      response.writeHead(200, {
+        "content-type": object.mimeType,
+        "content-length": String(object.byteSize),
+      }).end();
+      return;
+    }
+    if (request.method === "DELETE") {
+      r2Objects.delete(key);
+      response.writeHead(204).end();
+      return;
+    }
+  }
+
+  if (url.pathname === "/rest/v1/listing_photos") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      const listing = listings.get(body.listing_id);
+      if (!listing || listing.seller_id !== seller.id) {
+        json(response, 403, { code: "42501", message: "Row level security violation" });
+        return;
+      }
+      const now = new Date().toISOString();
+      listingPhotos.set(body.id, {
+        id: body.id,
+        listing_id: body.listing_id,
+        seller_id: seller.id,
+        storage_key: body.storage_key,
+        mime_type: body.mime_type,
+        byte_size: body.byte_size,
+        status: "pending",
+        position: null,
+        created_at: now,
+        updated_at: now,
+      });
+      response.writeHead(201).end();
+      return;
+    }
+    if (request.method === "GET") {
+      const id = url.searchParams.get("id")?.replace(/^eq\./, "");
+      const listingId = url.searchParams.get("listing_id")?.replace(/^eq\./, "");
+      const status = url.searchParams.get("status")?.replace(/^eq\./, "");
+      const ltCreated = url.searchParams.get("created_at")?.replace(/^lt\./, "");
+      let rows = [...listingPhotos.values()].filter((row) => row.seller_id === seller.id);
+      if (id) rows = rows.filter((row) => row.id === id);
+      if (listingId) rows = rows.filter((row) => row.listing_id === listingId);
+      if (status) rows = rows.filter((row) => row.status === status);
+      if (ltCreated) rows = rows.filter((row) => row.created_at < ltCreated);
+      rows.sort((left, right) => (left.position ?? 999) - (right.position ?? 999));
+      const acceptsObject = request.headers.accept?.includes("vnd.pgrst.object");
+      if (acceptsObject && rows.length === 0) {
+        json(response, 406, { code: "PGRST116", message: "No rows found" });
+        return;
+      }
+      const columns = url.searchParams.get("select")?.split(",").map((column) => column.trim());
+      const projected = columns
+        ? rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]])))
+        : rows;
+      json(response, 200, acceptsObject ? projected[0] : projected);
+      return;
+    }
+    if (request.method === "DELETE") {
+      const id = url.searchParams.get("id")?.replace(/^eq\./, "");
+      const row = listingPhotos.get(id);
+      if (row && row.seller_id === seller.id) {
+        listingPhotos.delete(id);
+      }
+      response.writeHead(204).end();
+      return;
+    }
+  }
+
+  if (url.pathname === "/rest/v1/rpc/confirm_listing_photo" && request.method === "POST") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    const { p_listing_id: listingId, p_photo_id: photoId } = await readJson(request);
+    const listing = listings.get(listingId);
+    const photo = listingPhotos.get(photoId);
+    if (!listing || listing.seller_id !== seller.id || !photo || photo.listing_id !== listingId || photo.seller_id !== seller.id) {
+      json(response, 200, null);
+      return;
+    }
+    if (photo.status === "ready") {
+      json(response, 200, photo);
+      return;
+    }
+    const ready = [...listingPhotos.values()].filter(
+      (row) => row.listing_id === listingId && row.status === "ready",
+    );
+    const nextPosition = ready.length === 0
+      ? 0
+      : Math.max(...ready.map((row) => row.position)) + 1;
+    if (nextPosition > 9) {
+      json(response, 400, { code: "22023", message: "Maximum of 10 photos per listing reached" });
+      return;
+    }
+    photo.status = "ready";
+    photo.position = nextPosition;
+    photo.updated_at = new Date().toISOString();
+    json(response, 200, photo);
+    return;
+  }
+
+  if (url.pathname === "/rest/v1/rpc/reorder_listing_photos" && request.method === "POST") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    const { p_listing_id: listingId, p_photo_ids: photoIds } = await readJson(request);
+    const listing = listings.get(listingId);
+    if (!listing || listing.seller_id !== seller.id) {
+      json(response, 200, []);
+      return;
+    }
+    const ready = [...listingPhotos.values()].filter(
+      (row) => row.listing_id === listingId && row.seller_id === seller.id && row.status === "ready",
+    );
+    const uniqueIds = new Set(Array.isArray(photoIds) ? photoIds : []);
+    if (uniqueIds.size !== ready.length || (photoIds?.length ?? 0) !== ready.length
+      || !ready.every((row) => uniqueIds.has(row.id))) {
+      json(response, 400, { code: "22023", message: "Invalid photo order" });
+      return;
+    }
+    const now = new Date().toISOString();
+    photoIds.forEach((id, index) => {
+      const row = listingPhotos.get(id);
+      row.position = index;
+      row.updated_at = now;
+    });
+    const ordered = ready.sort((left, right) => left.position - right.position);
+    json(response, 200, ordered);
+    return;
+  }
+
+  if (url.pathname === "/rest/v1/rpc/delete_listing_photo" && request.method === "POST") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    const { p_listing_id: listingId, p_photo_id: photoId } = await readJson(request);
+    const listing = listings.get(listingId);
+    const photo = listingPhotos.get(photoId);
+    if (!listing || listing.seller_id !== seller.id || !photo || photo.listing_id !== listingId || photo.seller_id !== seller.id) {
+      json(response, 200, null);
+      return;
+    }
+    listingPhotos.delete(photoId);
+    const remaining = [...listingPhotos.values()]
+      .filter((row) => row.listing_id === listingId && row.status === "ready")
+      .sort((left, right) => left.position - right.position);
+    const now = new Date().toISOString();
+    remaining.forEach((row, index) => {
+      row.position = index;
+      row.updated_at = now;
+    });
+    json(response, 200, photo.storage_key);
+    return;
   }
 
   if (url.pathname === "/auth/v1/logout" && request.method === "POST") {

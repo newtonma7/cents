@@ -20,6 +20,10 @@ export default defineConfig({
         NEXT_PUBLIC_SUPABASE_URL: authUrl,
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
         NEXT_PUBLIC_SITE_URL: appUrl, PORT: "3001",
+        R2_ENDPOINT: authUrl,
+        R2_BUCKET: "cents-photos",
+        R2_ACCESS_KEY_ID: "test-r2-key",
+        R2_SECRET_ACCESS_KEY: "test-r2-secret",
       },
     },
     {
