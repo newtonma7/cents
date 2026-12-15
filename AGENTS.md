@@ -31,3 +31,4 @@ Reduce source code length without golfing while preserving behavior and performa
 - Do not add source complexity or shims for ease of testing
 - Do not block off comments with --- or ### etc.
 - For frontend work, read and follow `apps/web/AGENTS.md`.
+- Use Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`) for all git commits.
