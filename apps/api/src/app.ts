@@ -2,14 +2,98 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import express, { type ErrorRequestHandler, type Request, type Response } from "express";
 import {
+    createDraftSchema,
+    createPhotoUploadSchema,
+    draftFormSchema,
+    draftIdSchema,
+    invalidFieldsMessage,
     magicLinkSchema,
     passwordChangeSchema,
     passwordLoginSchema,
+    photoIdSchema,
+    reorderPhotosSchema,
+    saveDraftSchema,
 } from "@cents/contracts";
-import { Auth, runAuth, type AuthFailure, type EmailProof } from "./auth.js";
+import { Auth, runAuth, type AuthFailure, type AuthSession, type EmailProof } from "./auth.js";
 import type { ApiConfig } from "./config.js";
 import { HttpError } from "./errors.js";
-import { listingRoutes } from "./listing-routes.js";
+import {
+    ListingPhotos,
+    Listings,
+    makeListingPhotos,
+    makeListings,
+    type ListingFailure,
+    type ListingPhotoFailure,
+} from "./listings.js";
+import { makePhotoStorage, PhotoStorage } from "./photo-storage.js";
+
+function runListing<A>(
+    session: AuthSession,
+    run: (service: Listings["Service"]) => Effect.Effect<A, ListingFailure>,
+): Promise<A> {
+    const program = Effect.gen(function* () {
+        return yield* run(yield* Listings);
+    });
+    const provided = Effect.provideService(program, Listings, makeListings(session));
+    return Effect.runPromise(Effect.mapError(provided, (failure) => {
+        switch (failure._tag) {
+            case "ListingReadUnavailable":
+                return new HttpError(
+                    503,
+                    failure.operation === "collection"
+                        ? "Could not load canonical listings."
+                        : "Could not load this draft.",
+                );
+            case "InvalidListingData":
+                return new Error("Invalid listing data.");
+            default: {
+                const exhaustive: never = failure;
+                return exhaustive;
+            }
+        }
+    }));
+}
+
+function runListingPhoto<A>(
+    config: ApiConfig,
+    session: AuthSession,
+    run: (service: ListingPhotos["Service"]) => Effect.Effect<A, ListingPhotoFailure, PhotoStorage>,
+): Promise<A> {
+    if (!config.r2) {
+        return Promise.reject(new HttpError(503, "Photo storage is not configured."));
+    }
+    const r2 = config.r2;
+    const program = Effect.gen(function* () {
+        return yield* run(yield* ListingPhotos);
+    });
+    const provided = program.pipe(
+        Effect.provideService(ListingPhotos, makeListingPhotos(session)),
+        Effect.provideService(PhotoStorage, makePhotoStorage(r2)),
+    );
+    return Effect.runPromise(Effect.mapError(provided, (failure) => {
+        switch (failure._tag) {
+            case "PhotoNotFound":
+                return new HttpError(404, "Photo or draft was not found.");
+            case "PhotoLimitReached":
+                return new HttpError(409, "A listing can have at most 10 photos.");
+            case "PhotoUploadMissing":
+                return new HttpError(409, "Photo upload was not found in storage.");
+            case "PhotoUploadMismatch":
+                return new HttpError(422, "Uploaded photo did not match the declared file.");
+            case "InvalidPhotoOrder":
+                return new HttpError(422, "Photo order must include every photo exactly once.");
+            case "PhotoStoreUnavailable":
+            case "PhotoStorageUnavailable":
+                return new HttpError(503, "Photo storage is temporarily unavailable.");
+            case "InvalidPhotoData":
+                return new Error("Invalid listing photo data.");
+            default: {
+                const exhaustive: never = failure;
+                return exhaustive;
+            }
+        }
+    }));
+}
 
 export function createApp(config: ApiConfig) {
     const app = express();
@@ -28,6 +112,12 @@ export function createApp(config: ApiConfig) {
             }),
             unauthenticatedMessage,
         );
+    };
+    const withSession = (
+        handler: (req: Request, res: Response, session: AuthSession) => Promise<void>,
+    ) => async (req: Request, res: Response) => {
+        const session = await callAuth(req, res, (auth) => auth.requireSession());
+        await handler(req, res, session);
     };
 
     app.disable("x-powered-by");
@@ -125,11 +215,130 @@ export function createApp(config: ApiConfig) {
         const invalidPath = "/?error=That%20sign-in%20link%20is%20invalid%20or%20expired.";
         res.redirect(303, config.webOrigin + invalidPath);
     });
-    app.get("/api/session", async (req, res) => {
-        const { seller } = await callAuth(req, res, (auth) => auth.requireSession());
+    app.get("/api/session", withSession(async (_req, res, { seller }) => {
         res.json({ seller });
-    });
-    app.use("/api/listings", listingRoutes(config));
+    }));
+    app.get("/api/listings", withSession(async (_req, res, session) => {
+        const listings = await runListing(session, (service) => service.list());
+        res.json({ listings });
+    }));
+    app.get("/api/listings/:id", withSession(async (req, res, session) => {
+        const id = String(req.params.id);
+        const snapshot = await runListing(session, (service) => service.get(id));
+        if (!snapshot) {
+            res.status(404).json({ kind: "missing" });
+            return;
+        }
+        res.json({ kind: "loaded", snapshot });
+    }));
+    app.post("/api/listings", withSession(async (req, res, session) => {
+        const command = createDraftSchema.safeParse(req.body);
+        if (!command.success) {
+            throw new HttpError(422, invalidFieldsMessage);
+        }
+        const fields = draftFormSchema.safeParse(command.data.fields);
+        if (!fields.success) {
+            throw new HttpError(422, invalidFieldsMessage);
+        }
+        const result = await runListing(session, (service) =>
+            service.create({ id: command.data.id, fields: fields.data }),
+        );
+        const status = result.kind === "created"
+            ? 201
+            : result.kind === "conflict" ? 409 : 503;
+        res.status(status).json(result);
+    }));
+    app.put("/api/listings/:id", withSession(async (req, res, session) => {
+        const id = draftIdSchema.safeParse(req.params.id);
+        if (!id.success) {
+            res.status(404).json({ kind: "missing" });
+            return;
+        }
+        const command = saveDraftSchema.safeParse(req.body);
+        if (!command.success) {
+            throw new HttpError(422, invalidFieldsMessage);
+        }
+        const fields = draftFormSchema.safeParse(command.data.fields);
+        if (!fields.success) {
+            throw new HttpError(422, invalidFieldsMessage);
+        }
+        const result = await runListing(session, (service) =>
+            service.save({ id: id.data, fields: fields.data }),
+        );
+        const status = result.kind === "missing"
+            ? 404
+            : result.kind === "error" ? 503 : 200;
+        res.status(status).json(result);
+    }));
+    app.get("/api/listings/:id/photos", withSession(async (req, res, session) => {
+        const id = draftIdSchema.safeParse(req.params.id);
+        if (!id.success) {
+            res.status(404).json({ kind: "missing" });
+            return;
+        }
+        const photos = await runListingPhoto(config, session, (service) => service.list(id.data));
+        res.json({ photos });
+    }));
+    app.post("/api/listings/:id/photos/upload-url", withSession(async (req, res, session) => {
+        const id = draftIdSchema.safeParse(req.params.id);
+        if (!id.success) {
+            res.status(404).json({ kind: "missing" });
+            return;
+        }
+        const parsed = createPhotoUploadSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(422, "Choose a JPEG, PNG, or WebP photo up to 10 MB.");
+        }
+        const upload = await runListingPhoto(config, session, (service) =>
+            service.createUpload(id.data, parsed.data),
+        );
+        res.status(201).json(upload);
+    }));
+    app.post(
+        "/api/listings/:id/photos/:photoId/confirm",
+        withSession(async (req, res, session) => {
+            const id = draftIdSchema.safeParse(req.params.id);
+            const photoId = photoIdSchema.safeParse(req.params.photoId);
+            if (!id.success || !photoId.success) {
+                res.status(404).json({ kind: "missing" });
+                return;
+            }
+            const photo = await runListingPhoto(config, session, (service) =>
+                service.confirmUpload(id.data, photoId.data),
+            );
+            res.json({ photo });
+        }),
+    );
+    app.put("/api/listings/:id/photos/order", withSession(async (req, res, session) => {
+        const id = draftIdSchema.safeParse(req.params.id);
+        if (!id.success) {
+            res.status(404).json({ kind: "missing" });
+            return;
+        }
+        const parsed = reorderPhotosSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(422, "Photo order must include every photo exactly once.");
+        }
+        const photos = await runListingPhoto(config, session, (service) =>
+            service.reorder(id.data, parsed.data.photoIds),
+        );
+        res.json({ photos });
+    }));
+    app.delete(
+        "/api/listings/:id/photos/:photoId",
+        withSession(async (req, res, session) => {
+            const id = draftIdSchema.safeParse(req.params.id);
+            const photoId = photoIdSchema.safeParse(req.params.photoId);
+            if (!id.success || !photoId.success) {
+                res.status(404).json({ kind: "missing" });
+                return;
+            }
+            await runListingPhoto(config, session, (service) =>
+                service.remove(id.data, photoId.data),
+            );
+            res.status(204).end();
+        }),
+    );
     app.use((_req, _res, next) => next(new HttpError(404, "Not found.")));
 
     const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
