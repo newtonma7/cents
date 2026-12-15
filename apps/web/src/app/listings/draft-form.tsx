@@ -7,12 +7,33 @@ import {
     useSyncExternalStore,
     useTransition,
     type ChangeEvent,
+    type DragEvent,
     type FormEvent,
 } from "react";
+import {
+    closestCenter,
+    DndContext,
+    DragOverlay,
+    KeyboardSensor,
+    PointerSensor,
+    useSensor,
+    useSensors,
+    type DragEndEvent,
+    type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+    arrayMove,
+    rectSortingStrategy,
+    SortableContext,
+    sortableKeyboardCoordinates,
+    useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import { Plus, X } from "lucide-react";
 import {
     conditions,
+    depopMaxPhotos,
     draftIdSchema,
     draftInput,
     draftInputFieldNames,
@@ -34,6 +55,7 @@ import {
     deleteListingPhoto,
     listListingPhotos,
     loadDraft,
+    reorderListingPhotos,
     submitDraft,
     uploadListingPhoto,
 } from "@/lib/api";
@@ -56,7 +78,7 @@ type EditorProps =
 
 type Feedback =
     | { kind: "idle" }
-    | { kind: "created" }
+    | { kind: "created"; photoFailed?: boolean }
     | { kind: "saved" }
     | { kind: "conflict" }
     | { kind: "error"; message: string };
@@ -72,7 +94,7 @@ type PhotoEntry =
     | { kind: "remote"; id: string; url: string }
     | { kind: "queued"; key: string; url: string; file: File };
 
-const PLATFORMS = ["Depop", "Mercari", "Grailed", "eBay"] as const;
+const PLATFORMS = ["Depop", "Facebook Marketplace"] as const;
 const NONE_OPTION = "__none__";
 const ACCEPTED_TYPES: ReadonlySet<string> = new Set(photoMimeTypes);
 const subscribeToHydration = () => () => {};
@@ -80,6 +102,92 @@ const subscribeToHydration = () => () => {};
 const sectionClass = "mt-7 border-0 border-t border-[#efefef] p-0 pt-7";
 const headingClass = "m-0 font-mono text-[20px] font-bold tracking-[-0.025em] leading-[1.25]";
 const fieldLabelClass = "text-[13px] leading-[1.35] font-semibold text-[#0a0a0a]";
+
+function photoEntryKey(entry: PhotoEntry): string {
+    return entry.kind === "remote" ? entry.id : entry.key;
+}
+
+function SortablePhotoTile({
+    entry,
+    index,
+    disabled,
+    onRemove,
+}: {
+    entry: PhotoEntry;
+    index: number;
+    disabled: boolean;
+    onRemove: (entry: PhotoEntry) => void;
+}) {
+    const id = photoEntryKey(entry);
+    const {
+        attributes,
+        listeners,
+        setNodeRef,
+        transform,
+        transition,
+        isDragging,
+    } = useSortable({ id, disabled });
+    const style = {
+        transform: CSS.Transform.toString(transform),
+        transition: transition ?? "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)",
+    };
+
+    return (
+        <div
+            ref={setNodeRef}
+            style={style}
+            data-slot="photo-tile"
+            data-photo-id={id}
+            aria-label={`Listing photo ${index + 1}, drag to reorder`}
+            className={cn(
+                "relative aspect-square touch-none select-none overflow-hidden rounded-[10px]",
+                "border border-[#e5e5e5] bg-[#f4f4f5] cursor-grab active:cursor-grabbing",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ec4899]",
+                isDragging && "z-10 border-[#171717] opacity-35",
+            )}
+            {...attributes}
+            {...listeners}
+        >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+                src={entry.url}
+                alt={`Listing photo ${index + 1}`}
+                draggable={false}
+                className="pointer-events-none size-full object-cover"
+            />
+            {index === 0 ? (
+                <span
+                    className={cn(
+                        "pointer-events-none absolute bottom-1.5 left-1.5 rounded-full",
+                        "bg-[#ffd1e6] px-1.5 py-0.5 font-mono",
+                        "text-[10px] font-semibold text-[#0a0a0a]",
+                    )}
+                >
+                    cover
+                </span>
+            ) : null}
+            <button
+                type="button"
+                data-slot="photo-remove"
+                disabled={disabled}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    onRemove(entry);
+                }}
+                aria-label={`Remove photo ${index + 1}`}
+                className={cn(
+                    "absolute top-1.5 right-1.5 grid size-[22px]",
+                    "cursor-pointer place-items-center rounded-full",
+                    "border border-[#e5e5e5] bg-white text-[#0a0a0a]",
+                    "hover:border-[#171717]",
+                )}
+            >
+                <X className="size-3" aria-hidden="true" />
+            </button>
+        </div>
+    );
+}
 
 export function DraftForm(props: EditorProps) {
     const hydrated = useSyncExternalStore(
@@ -99,11 +207,24 @@ export function DraftForm(props: EditorProps) {
         };
     });
     const [photos, setPhotos] = useState<PhotoEntry[]>([]);
-    const [photoError, setPhotoError] = useState("");
+    const [photoError, setPhotoError] = useState(() => {
+        if (typeof window === "undefined" || props.mode !== "edit") {
+            return "";
+        }
+        return new URLSearchParams(window.location.search).get("photoError") === "1"
+            ? "Draft saved, but some photos could not be uploaded. Try adding them again."
+            : "";
+    });
     const [photoBusy, setPhotoBusy] = useState(false);
+    const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
+    const [dragOverFiles, setDragOverFiles] = useState(false);
     const [platforms, setPlatforms] = useState<Set<string>>(() => new Set(["Depop"]));
     const [pending, startTransition] = useTransition();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    );
 
     const disabled = !hydrated || pending || editor.feedback.kind === "created";
     const dirty = draftInputFieldNames.some(
@@ -113,6 +234,9 @@ export function DraftForm(props: EditorProps) {
     useEffect(() => {
         if (props.mode !== "edit") {
             return;
+        }
+        if (new URLSearchParams(window.location.search).get("photoError") === "1") {
+            window.history.replaceState(null, "", window.location.pathname);
         }
         let active = true;
         listListingPhotos(props.snapshot.id).then(({ photos: loaded }) => {
@@ -145,9 +269,12 @@ export function DraftForm(props: EditorProps) {
 
     useEffect(() => {
         if (editor.feedback.kind === "created") {
-            window.location.replace("/listings");
+            const target = editor.feedback.photoFailed
+                ? `/listings/${encodeURIComponent(editor.id)}?photoError=1`
+                : "/listings";
+            window.location.replace(target);
         }
-    }, [editor.feedback]);
+    }, [editor.feedback, editor.id]);
 
     function change(name: keyof DraftInput, value: string) {
         setEditor((current) => ({
@@ -171,14 +298,16 @@ export function DraftForm(props: EditorProps) {
         });
     }
 
-    async function handleFiles(event: ChangeEvent<HTMLInputElement>) {
-        const list = event.target.files;
-        event.target.value = "";
-        if (!list || list.length === 0) {
+    async function addFiles(list: FileList | File[]) {
+        if (disabled || photoBusy || list.length === 0) {
             return;
         }
         setPhotoError("");
         const remaining = maxPhotosPerListing - photos.length;
+        if (remaining <= 0) {
+            setPhotoError(`A listing can have at most ${maxPhotosPerListing} photos.`);
+            return;
+        }
         const selected = Array.from(list).slice(0, remaining);
         for (const file of selected) {
             if (!ACCEPTED_TYPES.has(file.type) || file.size > maxPhotoBytes) {
@@ -207,6 +336,86 @@ export function DraftForm(props: EditorProps) {
             }
         } catch {
             setPhotoError("We could not upload that photo. Try again.");
+        } finally {
+            setPhotoBusy(false);
+        }
+    }
+
+    function handleFiles(event: ChangeEvent<HTMLInputElement>) {
+        const list = event.target.files;
+        if (list && list.length > 0) {
+            void addFiles(list);
+        }
+        event.target.value = "";
+    }
+
+    function handleFileDragOver(event: DragEvent<HTMLElement>) {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        if (!dragOverFiles) {
+            setDragOverFiles(true);
+        }
+    }
+
+    function handleFileDragLeave(event: DragEvent<HTMLElement>) {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragOverFiles(false);
+        }
+    }
+
+    function handleFileDrop(event: DragEvent<HTMLElement>) {
+        if (!event.dataTransfer.types.includes("Files")) {
+            return;
+        }
+        event.preventDefault();
+        setDragOverFiles(false);
+        if (event.dataTransfer.files.length > 0) {
+            void addFiles(event.dataTransfer.files);
+        }
+    }
+
+    function handlePhotoDragStart(event: DragStartEvent) {
+        setActivePhotoId(String(event.active.id));
+    }
+
+    async function handlePhotoDragEnd(event: DragEndEvent) {
+        setActivePhotoId(null);
+        const { active, over } = event;
+        if (!over || active.id === over.id) {
+            return;
+        }
+        const oldIndex = photos.findIndex((entry) => photoEntryKey(entry) === active.id);
+        const newIndex = photos.findIndex((entry) => photoEntryKey(entry) === over.id);
+        if (oldIndex < 0 || newIndex < 0) {
+            return;
+        }
+        const previous = photos;
+        const reordered = arrayMove(previous, oldIndex, newIndex);
+        setPhotoError("");
+        setPhotos(reordered);
+        if (props.mode !== "edit") {
+            return;
+        }
+        const remoteIds = reordered.flatMap((entry) =>
+            entry.kind === "remote" ? [entry.id] : [],
+        );
+        if (remoteIds.length !== reordered.length) {
+            return;
+        }
+        setPhotoBusy(true);
+        try {
+            const saved = await reorderListingPhotos(editor.id, remoteIds);
+            setPhotos(saved.map((photo) => ({
+                kind: "remote",
+                id: photo.id,
+                url: photo.url,
+            })));
+        } catch {
+            setPhotos(previous);
+            setPhotoError("We could not save the new photo order. Try again.");
         } finally {
             setPhotoBusy(false);
         }
@@ -250,6 +459,7 @@ export function DraftForm(props: EditorProps) {
                         ? { mode: "create", id, fields }
                         : { mode: "edit", id, fields },
                 );
+                let photoFailed = false;
                 if (result.kind === "created") {
                     const queued = photos.filter(
                         (item): item is Extract<PhotoEntry, { kind: "queued" }> =>
@@ -259,6 +469,7 @@ export function DraftForm(props: EditorProps) {
                         try {
                             await uploadListingPhoto(id, item.file);
                         } catch {
+                            photoFailed = true;
                             break;
                         }
                     }
@@ -266,7 +477,11 @@ export function DraftForm(props: EditorProps) {
                 setEditor((current) => {
                     switch (result.kind) {
                         case "created":
-                            return { ...current, baseline: current.values, feedback: result };
+                            return {
+                                ...current,
+                                baseline: current.values,
+                                feedback: { kind: "created", photoFailed },
+                            };
                         case "saved": {
                             const values = draftInput(result.snapshot.fields);
                             return {
@@ -350,10 +565,16 @@ export function DraftForm(props: EditorProps) {
             <input name="id" type="hidden" value={editor.id} />
             <input name="mode" type="hidden" value={props.mode} />
 
-            <section className={sectionClass}>
+            <section
+                className={sectionClass}
+                onDragOver={handleFileDragOver}
+                onDragLeave={handleFileDragLeave}
+                onDrop={handleFileDrop}
+            >
                 <h2 className={headingClass}>Photos</h2>
                 <p className="mt-[5px] mb-[18px] text-[13.5px] text-[#71717a]">
-                    Upload one or more photos (up to {maxPhotosPerListing}).
+                    Upload up to {maxPhotosPerListing} photos. Drag tiles to reorder; the first
+                    photo is your cover.
                 </p>
                 <input
                     ref={fileInputRef}
@@ -379,77 +600,112 @@ export function DraftForm(props: EditorProps) {
                             "hover:border-[#171717] hover:bg-[#fdfafb]",
                             "hover:text-[#0a0a0a] hover:shadow-[3px_3px_0_#ffd1e6]",
                             "disabled:cursor-not-allowed disabled:opacity-50",
+                            dragOverFiles
+                                && "border-[#171717] bg-[#fdfafb] text-[#0a0a0a] "
+                                + "shadow-[3px_3px_0_#ffd1e6]",
                         )}
                     >
                         <Plus className="size-6" aria-hidden="true" />
                         <span className="font-mono text-[11.5px] text-[#71717a]">
-                            {photoBusy ? "Uploading…" : "Click to add photos"}
+                            {photoBusy
+                                ? "Uploading…"
+                                : dragOverFiles
+                                    ? "Drop photos to upload"
+                                    : "Click or drag photos here"}
                         </span>
                     </button>
                 ) : (
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2.5">
-                        {photos.map((entry, index) => (
+                    <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragStart={handlePhotoDragStart}
+                        onDragEnd={handlePhotoDragEnd}
+                        onDragCancel={() => setActivePhotoId(null)}
+                    >
+                        <SortableContext
+                            items={photos.map(photoEntryKey)}
+                            strategy={rectSortingStrategy}
+                        >
                             <div
-                                key={entry.kind === "remote" ? entry.id : entry.key}
+                                data-slot="photo-grid"
                                 className={cn(
-                                    "relative aspect-square overflow-hidden rounded-[10px]",
-                                    "border border-[#e5e5e5] bg-[#f4f4f5]",
+                                    "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2.5",
+                                    "rounded-[12px] transition-shadow",
+                                    dragOverFiles && "ring-2 ring-[#ec4899] ring-offset-2",
                                 )}
                             >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                    src={entry.url}
-                                    alt={`Listing photo ${index + 1}`}
-                                    className="size-full object-cover"
-                                />
-                                {index === 0 ? (
-                                    <span
+                                {photos.map((entry, index) => (
+                                    <SortablePhotoTile
+                                        key={photoEntryKey(entry)}
+                                        entry={entry}
+                                        index={index}
+                                        disabled={disabled || photoBusy}
+                                        onRemove={removePhoto}
+                                    />
+                                ))}
+                                {photos.length < maxPhotosPerListing ? (
+                                    <button
+                                        type="button"
+                                        data-slot="photo-add"
+                                        disabled={disabled || photoBusy}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        aria-label="Add photo"
                                         className={cn(
-                                            "absolute bottom-1.5 left-1.5 rounded-full",
-                                            "bg-[#ffd1e6] px-1.5 py-0.5 font-mono",
-                                            "text-[10px] font-semibold text-[#0a0a0a]",
+                                            "grid aspect-square cursor-pointer place-items-center",
+                                            "rounded-[10px] border border-dashed border-[#d4d4d8]",
+                                            "bg-[#f4f4f6] text-[#52525b] transition-all",
+                                            "hover:border-[#171717] hover:text-[#0a0a0a]",
+                                            "hover:shadow-[2px_2px_0_#ffd1e6]",
+                                            "disabled:cursor-not-allowed disabled:opacity-50",
+                                            dragOverFiles
+                                                && "border-[#171717] bg-[#fdfafb] text-[#0a0a0a] "
+                                                + "shadow-[2px_2px_0_#ffd1e6]",
                                         )}
                                     >
-                                        cover
-                                    </span>
+                                        <Plus className="size-5" aria-hidden="true" />
+                                    </button>
                                 ) : null}
-                                <button
-                                    type="button"
-                                    data-slot="photo-remove"
-                                    disabled={disabled || photoBusy}
-                                    onClick={() => removePhoto(entry)}
-                                    aria-label={`Remove photo ${index + 1}`}
-                                    className={cn(
-                                        "absolute top-1.5 right-1.5 grid size-[22px]",
-                                        "cursor-pointer place-items-center rounded-full",
-                                        "border border-[#e5e5e5] bg-white text-[#0a0a0a]",
-                                        "hover:border-[#171717]",
-                                    )}
-                                >
-                                    <X className="size-3" aria-hidden="true" />
-                                </button>
                             </div>
-                        ))}
-                        {photos.length < maxPhotosPerListing ? (
-                            <button
-                                type="button"
-                                data-slot="photo-add"
-                                disabled={disabled || photoBusy}
-                                onClick={() => fileInputRef.current?.click()}
-                                aria-label="Add photo"
-                                className={cn(
-                                    "grid aspect-square cursor-pointer place-items-center",
-                                    "rounded-[10px] border border-dashed border-[#d4d4d8]",
-                                    "bg-[#f4f4f6] text-[#52525b] transition-all",
-                                    "hover:border-[#171717] hover:text-[#0a0a0a]",
-                                    "hover:shadow-[2px_2px_0_#ffd1e6]",
-                                )}
-                            >
-                                <Plus className="size-5" aria-hidden="true" />
-                            </button>
-                        ) : null}
-                    </div>
+                        </SortableContext>
+                        <DragOverlay>
+                            {activePhotoId ? (() => {
+                                const entry = photos.find(
+                                    (item) => photoEntryKey(item) === activePhotoId,
+                                );
+                                if (!entry) {
+                                    return null;
+                                }
+                                return (
+                                    <div
+                                        className={cn(
+                                            "aspect-square size-[104px] scale-[1.04]",
+                                            "overflow-hidden rounded-[10px] border",
+                                            "border-[#171717] bg-[#f4f4f5]",
+                                            "shadow-[4px_4px_0_#ffd1e6] cursor-grabbing",
+                                        )}
+                                    >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={entry.url}
+                                            alt=""
+                                            draggable={false}
+                                            className="size-full object-cover"
+                                        />
+                                    </div>
+                                );
+                            })() : null}
+                        </DragOverlay>
+                    </DndContext>
                 )}
+                {photos.length > depopMaxPhotos ? (
+                    <p
+                        role="status"
+                        className="mt-2.5 mb-0 font-mono text-[11.5px] text-[#52525b]"
+                    >
+                        Depop uses the first {depopMaxPhotos} photos. Put your top{" "}
+                        {depopMaxPhotos} first.
+                    </p>
+                ) : null}
                 {photoError ? (
                     <p role="alert" className="mt-2 mb-0 text-xs font-medium text-destructive">
                         {photoError}
@@ -467,7 +723,6 @@ export function DraftForm(props: EditorProps) {
                             autoComplete="off"
                             id="title"
                             name="title"
-                            required
                             placeholder="e.g. Nike ACG Jacket"
                             value={editor.values.title}
                             onChange={(event) => change("title", event.target.value)}
@@ -481,7 +736,6 @@ export function DraftForm(props: EditorProps) {
                             id="description"
                             name="description"
                             rows={4}
-                            required
                             placeholder={
                                 "Describe the item, condition, size, and any other details..."
                             }
@@ -527,7 +781,6 @@ export function DraftForm(props: EditorProps) {
                         <Input
                             id="brand"
                             name="brand"
-                            required
                             placeholder="e.g. Nike ACG"
                             value={editor.values.brand}
                             onChange={(event) => change("brand", event.target.value)}
@@ -613,7 +866,6 @@ export function DraftForm(props: EditorProps) {
                                 id="price_usd"
                                 name="price_usd"
                                 inputMode="decimal"
-                                required
                                 placeholder="0.00"
                                 value={editor.values.price_usd}
                                 onChange={(event) => change("price_usd", event.target.value)}

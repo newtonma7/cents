@@ -207,6 +207,18 @@ export async function uploadListingPhoto(
     return photo;
 }
 
+export async function reorderListingPhotos(
+    listingId: string,
+    photoIds: ReadonlyArray<string>,
+): Promise<ListingPhoto[]> {
+    const { photos } = await read(
+        `/api/listings/${encodeURIComponent(listingId)}/photos/order`,
+        listingPhotosSchema,
+        { method: "PUT", body: JSON.stringify({ photoIds }) },
+    );
+    return photos;
+}
+
 export async function deleteListingPhoto(listingId: string, photoId: string): Promise<void> {
     const response = await fetch(
         `/api/listings/${encodeURIComponent(listingId)}/photos/${encodeURIComponent(photoId)}`,
