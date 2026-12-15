@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 const authCodeSchema = z.object({
-    code: z.string().regex(/^[a-z_]{1,64}$/).optional(),
-    error_code: z.string().regex(/^[a-z_]{1,64}$/).optional(),
+    code: z.string().regex(/^[A-Za-z0-9_]{1,64}$/).optional(),
+    error_code: z.string().regex(/^[A-Za-z0-9_]{1,64}$/).optional(),
 });
 
 export const providerFetch: typeof fetch = async (input, init) => {
