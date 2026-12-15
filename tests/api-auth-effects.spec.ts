@@ -24,6 +24,7 @@ const config: ApiConfig = {
   webOrigin: "http://127.0.0.1:3000",
   supabaseUrl: "http://supabase.test",
   supabaseKey: "test-anon-key",
+  r2: null,
 };
 
 const sellerA = sellerSchema.parse({ id: "11111111-1111-4111-8111-111111111111", email: "a@example.com" });

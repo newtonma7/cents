@@ -17,6 +17,7 @@ test("readConfig succeeds with default port 3001 and explicit port", async () =>
         supabaseKey: "public-anon-key",
         webOrigin: "https://cents.example.com",
         port: 3001,
+        r2: null,
     });
 
     const withExplicitPort = await Effect.runPromise(readConfig({
@@ -72,6 +73,7 @@ test("readConfig evaluates env lazily on execution", async () => {
         supabaseKey: "lazy-anon-key",
         webOrigin: "https://lazy.example.com",
         port: 4567,
+        r2: null,
     });
 });
 
