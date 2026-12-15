@@ -1000,6 +1000,16 @@ export function DraftForm(props: EditorProps) {
                             Open saved draft
                         </a>
                     ) : null}
+                    <a
+                        href="/listings"
+                        className={cn(
+                            buttonVariants({ variant: "outline", size: "lg" }),
+                            "font-mono text-[13px] font-semibold text-muted-foreground",
+                            "no-underline hover:text-foreground",
+                        )}
+                    >
+                        Cancel
+                    </a>
                     <Button
                         variant="outline"
                         size="lg"
