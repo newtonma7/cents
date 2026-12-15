@@ -1,13 +1,18 @@
 import {
+    listingPhotoResponseSchema,
+    listingPhotosSchema,
     listingsSchema,
     loadedDraftSchema,
     mutationResultSchema,
     passwordUpdatedSchema,
+    photoUploadSchema,
     sentSchema,
     sessionSchema,
     signedInSchema,
+    type CreatePhotoUpload,
     type DraftInput,
     type DraftMutationResult,
+    type ListingPhoto,
     type PasswordChange,
     type PasswordLogin,
 } from "@cents/contracts";
@@ -165,5 +170,55 @@ export async function loadDraft(id: string) {
                 ? "This draft is no longer available."
                 : "We could not load this draft. Your changes are still here. Try again.",
         };
+    }
+}
+
+export const listListingPhotos = (id: string) =>
+    read(`/api/listings/${encodeURIComponent(id)}/photos`, listingPhotosSchema);
+
+export async function uploadListingPhoto(
+    listingId: string,
+    file: File,
+): Promise<ListingPhoto> {
+    const input: CreatePhotoUpload = {
+        mimeType: file.type as CreatePhotoUpload["mimeType"],
+        byteSize: file.size,
+    };
+    const upload = await read(
+        `/api/listings/${encodeURIComponent(listingId)}/photos/upload-url`,
+        photoUploadSchema,
+        { method: "POST", body: JSON.stringify(input) },
+        [201],
+    );
+    const put = await fetch(upload.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+    });
+    if (!put.ok) {
+        throw new ApiError(put.status);
+    }
+    const { photo } = await read(
+        `/api/listings/${encodeURIComponent(listingId)}/photos/`
+            + `${encodeURIComponent(upload.photoId)}/confirm`,
+        listingPhotoResponseSchema,
+        { method: "POST", body: "{}" },
+    );
+    return photo;
+}
+
+export async function deleteListingPhoto(listingId: string, photoId: string): Promise<void> {
+    const response = await fetch(
+        `/api/listings/${encodeURIComponent(listingId)}/photos/${encodeURIComponent(photoId)}`,
+        {
+            method: "DELETE",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+        },
+    );
+    if (response.status !== 204) {
+        throw new ApiError(response.status);
     }
 }
