@@ -34,7 +34,7 @@ test.afterEach(async ({ request }) => { await setAuthFault(request, ""); });
 
 test("magic-link-only account sets a password, retries sign out, and can change it later", async ({ page, request }) => {
   await signInWithMagicLink(page, request, setupOnly.email);
-  await page.getByRole("link", { name: "Password" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Set or change password" })).toBeVisible();
   await expect(page.getByText(`Signed in as ${setupOnly.email}.`)).toBeVisible();
   await page.getByLabel("New password", { exact: true }).fill(setupOnly.initial);
@@ -56,7 +56,7 @@ test("magic-link-only account sets a password, retries sign out, and can change 
   await passwordLogin(page, setupOnly.email, setupOnly.initial);
   await expect(page).toHaveURL(webOrigin + "/listings");
 
-  await page.getByRole("link", { name: "Password" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("New password", { exact: true }).fill(changed);
   await page.getByLabel("Confirm new password").fill(changed);
   await page.getByRole("button", { name: "Save password" }).click();
@@ -69,7 +69,7 @@ test("magic-link-only account sets a password, retries sign out, and can change 
 
 test("existing password account can change its password without changing another account", async ({ page, request }) => {
   await signInWithMagicLink(page, request, first.email);
-  await page.getByRole("link", { name: "Password" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByText(`Signed in as ${first.email}.`)).toBeVisible();
   await page.getByLabel("New password", { exact: true }).fill(first.initial);
   await page.getByLabel("Confirm new password").fill(first.initial);
@@ -80,7 +80,7 @@ test("existing password account can change its password without changing another
 
   await passwordLogin(page, first.email, first.initial);
   await expect(page).toHaveURL(webOrigin + "/listings");
-  await page.getByRole("link", { name: "Password" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("New password", { exact: true }).fill(changed);
   await page.getByLabel("Confirm new password").fill(changed);
   await page.getByRole("button", { name: "Save password" }).click();
@@ -94,11 +94,13 @@ test("existing password account can change its password without changing another
   await expect(page.locator("#password-login-error")).toHaveText("Email or password is incorrect.");
   await passwordLogin(page, first.email, changed);
   await expect(page).toHaveURL(webOrigin + "/listings");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(webOrigin + "/");
   await passwordLogin(page, second.email, second.password);
   await expect(page).toHaveURL(webOrigin + "/listings");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(webOrigin + "/");
   await passwordLogin(page, first.email, changed);
   await expect(page).toHaveURL(webOrigin + "/listings");

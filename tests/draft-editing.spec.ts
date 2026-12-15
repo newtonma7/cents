@@ -19,7 +19,7 @@ async function signIn(page: Page, request: APIRequestContext, email = `${randomU
 async function enterNewDraft(page: Page) {
   const [response] = await Promise.all([
     page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === "/listings/new"),
-    page.getByRole("link", { name: "Create Canonical Listing" }).click(),
+    page.getByRole("link", { name: "Add Items" }).click(),
   ]);
   expect(response.request().resourceType()).toBe("document");
   await expect(page.getByRole("heading", { name: "Create a draft" })).toBeVisible();
@@ -93,7 +93,7 @@ test("draft fields stay disabled until hydration can preserve their input", asyn
     await fillRequiredDraftFields(page, { title: "Entered after hydration" });
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Entered after hydration" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Entered after hydration" })).toBeVisible();
 });
 
 test("successful creation does not warn or leave a spent form in browser history", async ({ page, request }) => {
@@ -104,10 +104,10 @@ test("successful creation does not warn or leave a spent form in browser history
     await fillRequiredDraftFields(page, { title: "Saved without warning" });
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Saved without warning" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Saved without warning" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("link", { name: "Create Canonical Listing" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add Items" })).toBeVisible();
   expect(dialogs).toEqual([]);
 });
 
@@ -139,7 +139,7 @@ test("all draft fields save, reopen and edit with exact cents", async ({ page, r
   await page.getByLabel("Price (USD)").fill("21474836.47");
   await saveEdit(page, 2);
   await page.getByRole("link", { name: "Back to listings" }).click();
-  await expect(page.getByRole("heading", { name: "Updated linen shirt" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Updated linen shirt", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Updated linen shirt", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Updated linen shirt");
@@ -211,7 +211,7 @@ test("new draft warns on link, browser Back and reload without autosaving", asyn
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("link", { name: "Back to listings" }).click();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByText("No Canonical Listings yet.")).toBeVisible();
+  await expect(page.getByText("No listings yet.")).toBeVisible();
   await enterNewDraft(page);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("");
 });

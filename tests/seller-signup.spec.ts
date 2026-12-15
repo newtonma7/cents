@@ -33,11 +33,11 @@ test("a Seller can create an account and return with magic links", async ({
   await page.goto(firstLink);
   await expect(page).toHaveURL(/\/listings$/);
   await expect(
-    page.getByRole("heading", { name: "Canonical Listings", exact: true }),
+    page.getByRole("heading", { name: "Listings", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("No Canonical Listings yet.")).toBeVisible();
+  await expect(page.getByText("No listings yet.")).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Create Canonical Listing" }),
+    page.getByRole("link", { name: "Add Items" }),
   ).toBeVisible();
 
   await page.context().clearCookies();
@@ -56,9 +56,10 @@ test("a Seller can sign out and another Seller can sign in", async ({ page, requ
   await page.goto("/");
   const linkA = await requestMagicLink(page, request, sellerA);
   await page.goto(linkA);
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText(sellerA)).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");
   const sessionStatus = await page.evaluate(async () => (await fetch("/api/session")).status);
   expect(sessionStatus).toBe(401);
@@ -68,6 +69,7 @@ test("a Seller can sign out and another Seller can sign in", async ({ page, requ
   const sellerB = "seller-b-logout@example.com";
   const linkB = await requestMagicLink(page, request, sellerB);
   await page.goto(linkB);
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText(sellerB)).toBeVisible();
   await expect(page.getByText(sellerA)).toHaveCount(0);
 });
@@ -80,13 +82,15 @@ test("a logout outage shows retry and does not navigate until retry succeeds", a
     data: { fault: "logout-outage" },
   })).ok()).toBeTruthy();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "We could not complete sign out. Try again." })).toBeVisible();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
 
   await request.post("http://127.0.0.1:54321/test/auth", { data: {} });
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeEnabled();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/");
 });
 
@@ -97,7 +101,7 @@ test("a Seller can save and reload a Canonical Listing draft", async ({
   await page.goto("/");
   const link = await requestMagicLink(page, request, "draft-seller@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
 
   await expect(page.getByRole("heading", { name: "Create a draft" })).toBeVisible();
     await fillRequiredDraftFields(page, {
@@ -107,10 +111,9 @@ test("a Seller can save and reload a Canonical Listing draft", async ({
   await page.getByRole("button", { name: "Save draft" }).click();
 
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Vintage denim jacket" })).toBeVisible();
-  await expect(page.getByText("Blue, gently worn, size medium.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vintage denim jacket" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Vintage denim jacket" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vintage denim jacket" })).toBeVisible();
 
   await page.context().clearCookies();
   await page.goto("/");
@@ -120,9 +123,9 @@ test("a Seller can save and reload a Canonical Listing draft", async ({
     "another-seller@example.com",
   );
   await page.goto(otherSellerLink);
-  await expect(page.getByText("No Canonical Listings yet.")).toBeVisible();
+  await expect(page.getByText("No listings yet.")).toBeVisible();
   await expect(page.getByText("Vintage denim jacket")).toHaveCount(0);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, { title: "Another seller's draft" });
   await page.locator('input[name="id"]').evaluate((input, id) => {
     input.setAttribute("value", id);
@@ -138,7 +141,7 @@ test("native form validation blocks blank required listing fields", async ({ pag
     await page.goto("/");
     const link = await requestMagicLink(page, request, "required-fields@example.com");
     await page.goto(link);
-    await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+    await page.getByRole("link", { name: "Add Items" }).click();
     const submit = page.getByRole("button", { name: "Save draft" });
     await expect(submit).toBeEnabled();
     for (const label of [
@@ -168,7 +171,7 @@ test("a Seller can retry the same draft after an insert failure", async ({
   await page.goto("/");
   const link = await requestMagicLink(page, request, "retry-seller@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, {
         title: "Retry this draft", description: "Keep both fields on retry.",
     });
@@ -185,8 +188,7 @@ test("a Seller can retry the same draft after an insert failure", async ({
 
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Retry this draft" })).toBeVisible();
-  await expect(page.getByText("Keep both fields on retry.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Retry this draft" })).toBeVisible();
 });
 
 test("an owned UUID collision recovers without overwriting the listing", async ({
@@ -196,7 +198,7 @@ test("an owned UUID collision recovers without overwriting the listing", async (
   await page.goto("/");
   const link = await requestMagicLink(page, request, "owned-collision@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, {
         title: "Original title", description: "Original description.",
     });
@@ -204,7 +206,7 @@ test("an owned UUID collision recovers without overwriting the listing", async (
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/listings$/);
 
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, {
         title: "Do not replace the existing title",
         description: "Do not replace the existing description.",
@@ -237,7 +239,7 @@ test("a committed draft appears once after its insert response is lost", async (
   await page.goto("/");
   const link = await requestMagicLink(page, request, "lost-response@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, {
         title: "Committed before response loss", description: "The first request committed.",
     });
@@ -248,15 +250,14 @@ test("a committed draft appears once after its insert response is lost", async (
   await page.getByRole("button", { name: "Save draft" }).click();
 
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Committed before response loss" })).toHaveCount(1);
-  await expect(page.getByText("The first request committed.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Committed before response loss" })).toHaveCount(1);
 });
 
 test("a changed create retry retains unsaved edits after the successful response is lost", async ({ page, request }) => {
   await page.goto("/");
   const link = await requestMagicLink(page, request, "changed-create-retry@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, { title: "Committed original" });
   const id = await page.locator('input[name="id"]').inputValue();
   await page.route("**/api/listings", async (route) => {
@@ -296,13 +297,13 @@ test("a Unicode title within the database character limit appears on the dashboa
   await page.goto("/");
   const link = await requestMagicLink(page, request, "unicode-seller@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
   const title = "🧥".repeat(100);
     await fillRequiredDraftFields(page, { title });
   await page.getByRole("button", { name: "Save draft" }).click();
 
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("link", { name: title })).toBeVisible();
 });
 
 test("a dashboard row remains visible when unrelated stored fields are invalid", async ({
@@ -312,7 +313,7 @@ test("a dashboard row remains visible when unrelated stored fields are invalid",
   await page.goto("/");
   const link = await requestMagicLink(page, request, "narrow-row@example.com");
   await page.goto(link);
-  await page.getByRole("link", { name: "Create Canonical Listing" }).click();
+  await page.getByRole("link", { name: "Add Items" }).click();
     await fillRequiredDraftFields(page, { title: "Visible despite unrelated data" });
   expect((await request.post("http://127.0.0.1:54321/test/fault", {
     data: { mode: "invalid-unrelated" },
@@ -320,7 +321,7 @@ test("a dashboard row remains visible when unrelated stored fields are invalid",
   await page.getByRole("button", { name: "Save draft" }).click();
 
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Visible despite unrelated data" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Visible despite unrelated data" })).toBeVisible();
 });
 
 test("a signed-out visitor cannot open the draft form", async ({ page }) => {

@@ -52,6 +52,7 @@ test("password login keeps whitespace, issues HttpOnly cookies, and switches acc
   const response = await loginResponse;
   expect(response.status()).toBe(200);
   await expect(page).toHaveURL(webOrigin + "/listings");
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText(first.email)).toBeVisible();
   const cookies = await context.cookies(webOrigin);
   expect(cookies.filter(({ name }) => name.startsWith("sb-")).length).toBeGreaterThan(0);
@@ -61,7 +62,7 @@ test("password login keeps whitespace, issues HttpOnly cookies, and switches acc
   }));
   expect(browserState).not.toMatch(/fixture-password|access_token|refresh_token/);
 
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(webOrigin + "/");
   await page.getByRole("link", { name: "Sign in with a password" }).click();
   await expect(page).toHaveURL(webOrigin + "/login");
@@ -70,6 +71,7 @@ test("password login keeps whitespace, issues HttpOnly cookies, and switches acc
   await page.getByLabel("Password", { exact: true }).fill(second.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(webOrigin + "/listings");
+  await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByText(second.email)).toBeVisible();
 });
 

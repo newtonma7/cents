@@ -24,7 +24,7 @@ test("default provider emails support signup and returning PKCE sign-in", async 
     expect(new URL(link).searchParams.get("type")).toBe(type);
     await page.goto(link);
     await expect(page).toHaveURL(/\/listings$/);
-    await expect(page.getByRole("heading", { name: "Canonical Listings", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Listings", exact: true })).toBeVisible();
     expect((await (await page.request.get("/api/session")).json()).seller.email).toBe(email);
     const sessionCookies = (await page.context().cookies()).filter(({ name }) => name.includes("auth-token") && !name.includes("verifier"));
     expect(sessionCookies.length).toBeGreaterThan(0);
@@ -68,7 +68,7 @@ test("PKCE callback rejects reused codes and ignores external next destinations"
   const verifierCookies = await page.context().cookies();
   await page.goto(callback.toString());
   await expect(page).toHaveURL(/\/listings$/);
-  await expect(page.getByRole("heading", { name: "Canonical Listings", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Listings", exact: true })).toBeVisible();
   await page.context().clearCookies();
   await page.context().addCookies(verifierCookies);
   const replay = await page.request.get(callback.toString(), { maxRedirects: 0 });
