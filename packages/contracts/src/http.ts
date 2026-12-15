@@ -4,6 +4,11 @@ import {
     draftIdSchema,
     draftInputSchema,
     draftSnapshotSchema,
+    listingPhotoSchema,
+    maxPhotoBytes,
+    maxPhotosPerListing,
+    photoIdSchema,
+    photoMimeTypeSchema,
 } from "./draft.js";
 
 export const sellerSchema = z.strictObject({
@@ -71,6 +76,31 @@ export const loadedDraftSchema = z.strictObject({
 export const errorSchema = z.strictObject({
     kind: z.literal("error"),
     message: z.string(),
+});
+
+export const createPhotoUploadSchema = z.strictObject({
+    mimeType: photoMimeTypeSchema,
+    byteSize: z.number().int().min(1).max(maxPhotoBytes),
+});
+export type CreatePhotoUpload = z.infer<typeof createPhotoUploadSchema>;
+
+export const photoUploadSchema = z.strictObject({
+    photoId: photoIdSchema,
+    uploadUrl: z.url({ protocol: /^https?$/ }),
+    expiresAt: z.iso.datetime({ offset: true }),
+});
+export type PhotoUpload = z.infer<typeof photoUploadSchema>;
+
+export const listingPhotoResponseSchema = z.strictObject({
+    photo: listingPhotoSchema,
+});
+
+export const listingPhotosSchema = z.strictObject({
+    photos: z.array(listingPhotoSchema),
+});
+
+export const reorderPhotosSchema = z.strictObject({
+    photoIds: z.array(photoIdSchema).max(maxPhotosPerListing),
 });
 
 export const invalidFieldsMessage = "Check the draft fields. "

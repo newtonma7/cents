@@ -1,9 +1,31 @@
 import { z } from "zod";
 
-export const draftIdSchema = z.string().regex(
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-).brand<"DraftId">();
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const draftIdSchema = z.string().regex(uuidPattern).brand<"DraftId">();
+export const photoIdSchema = z.string().regex(uuidPattern).brand<"PhotoId">();
+export type PhotoId = z.infer<typeof photoIdSchema>;
 export const revisionSchema = z.number().int().positive().max(2147483647);
+
+export const photoMimeTypeSchema = z.enum(["image/jpeg", "image/png", "image/webp"]);
+export type PhotoMimeType = z.infer<typeof photoMimeTypeSchema>;
+export const photoMimeTypes = photoMimeTypeSchema.options;
+export const maxPhotosPerListing = 10;
+export const depopMaxPhotos = 8;
+export const maxPhotoBytes = 10 * 1024 * 1024;
+export const photoExtensions = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+} satisfies Record<PhotoMimeType, string>;
+
+export const listingPhotoSchema = z.strictObject({
+    id: photoIdSchema,
+    mimeType: photoMimeTypeSchema,
+    byteSize: z.number().int().min(1).max(maxPhotoBytes),
+    position: z.number().int().min(0).max(maxPhotosPerListing - 1),
+    url: z.url({ protocol: /^https?$/ }),
+});
+export type ListingPhoto = z.infer<typeof listingPhotoSchema>;
 
 const garmentTypeSchema = z.enum([
     "top",
