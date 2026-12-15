@@ -35,7 +35,7 @@ This PRD uses the following canonical vocabulary:
 3. **End-to-end automated publishing to Depop and Facebook Marketplace:** A Seller can trigger a single Publish Run for one Canonical Listing targeting Depop, Facebook Marketplace, or both. The Paired Browser prefills the listing form, attaches photos, and submits the listing automatically.
 4. **Safe human-in-the-loop fallback:** If a marketplace blocks automation (expired Marketplace Session, missing/unmapped required field, changed page structure, or CAPTCHA / verification challenge), the Publish Run pauses cleanly and hands control to the Seller in that tab without losing progress.
 5. **Auditable Marketplace Listing tracking:** After a Publish Run completes, Cents records the resulting Marketplace Listing status and external listing URL/ID (when observable) per marketplace so the Seller knows what is live and avoids accidental duplicate publishing.
-6. **Minimal, functional frontend:** Keep the Next.js UI clean, accessible, and functional using `@ui-sdk/react` for interactive controls without spending V1 on a full visual redesign.
+6. **Minimal, functional frontend:** Keep the Next.js UI clean, accessible, and consistent with the minimal brutalist aesthetic in [`apps/web/AGENTS.md`](../apps/web/AGENTS.md) using shadcn (`@/components/ui/*`, built on `@base-ui/react` + Tailwind v4) for interactive controls without spending V1 on a full app-wide visual overhaul.
 
 ### Non-Goals (Deferred to V2+)
 - **Additional marketplaces** (eBay, Poshmark, Grailed, Mercari, Vinted).
@@ -54,7 +54,7 @@ This PRD uses the following canonical vocabulary:
 The repository already provides the foundation for V1:
 - **Contracts (`packages/contracts`):** Zod schemas for Seller session, auth, and Canonical Listing text fields (`title`, `description`, `garment_type`, `size_system`, `size_label`, `condition`, `brand`, `price_usd_cents`, optional `package_size`) with strict validation and revision tracking.
 - **API (`apps/api`):** Express 5 + Effect 4.1.3 + Supabase Auth/DB with magic-link + PKCE signup/login, password login and password updates, and owner-scoped Canonical Listing list/get/create/save with last-save-wins semantics and create-retry recovery.
-- **Web (`apps/web`):** Next.js 16 + React 19 with `@ui-sdk/core` and `@ui-sdk/react` installed; routes for `/`, `/login`, `/check-email`, `/account/password`, `/listings`, `/listings/new`, and `/listings/[id]`.
+- **Web (`apps/web`):** Next.js 16 + React 19 with Tailwind v4 and shadcn (`base-nova` style on `@base-ui/react`, `lucide-react`) configured in `apps/web/components.json` (`button` and `dialog` installed); minimal brutalist landing page at `/` plus routes for `/login`, `/check-email`, `/account/password`, `/listings`, `/listings/new`, and `/listings/[id]`.
 - **Database (`supabase/migrations/`):** Schema for Seller-owned Canonical Listings (note: `20261130000000_require_listing_fields.sql` must be applied to any target Supabase project before V1 rollout).
 
 ---
@@ -149,9 +149,9 @@ The repository already provides the foundation for V1:
 
 ---
 
-### Milestone 5: Minimal Functional Web UI (`@ui-sdk/react`)
+### Milestone 5: Minimal Functional Web UI (shadcn)
 
-Keep styling minimal and consistent with existing pages while using `@ui-sdk/react` primitives for accessible interactive behaviors:
+Keep styling consistent with the minimal brutalist tokens and typography in [`apps/web/AGENTS.md`](../apps/web/AGENTS.md), using shadcn components from `@/components/ui/*` (installed via `cd apps/web && npx shadcn@latest add <component>`) for accessible interactive behaviors:
 - **Canonical Listing editor (`/listings/[id]`):**
   - Photo upload, reorder (keyboard-accessible move up/down or drag-and-drop), and delete controls.
   - Marketplace publish status badges (`Not published`, `Published` with external link, `Needs attention`, `Failed`).
@@ -170,7 +170,7 @@ Keep styling minimal and consistent with existing pages while using `@ui-sdk/rea
 - `packages/contracts`: Add Zod schemas for photos, Paired Browser status/pairing, Publish Runs, Publish Run targets, minimal marketplace pre-flight fields, and Marketplace Listings.
 - `apps/api`: Add Effect services (`PhotoStorage` backed by Cloudflare R2 via S3-compatible presigned URLs + a local in-memory/fixture adapter for tests, `ListingPhotos`, `PairedBrowsers`, `PublishRuns`) following the existing `Context.Service` + `Data.TaggedError` + Express boundary pattern in [`docs/effect-migration.md`](effect-migration.md).
 - **Photo storage:** Private **Cloudflare R2** bucket configured via API-only env vars (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, validated in `apps/api/src/config.ts`). R2 CORS policy allows `PUT` from `NEXT_PUBLIC_SITE_URL` for direct browser uploads.
-- `apps/web`: Minimal UI additions using `@ui-sdk/react` + `@ui-sdk/core` for dialogs, menus, and reorderable photo controls.
+- `apps/web`: Minimal UI additions using shadcn (`@/components/ui/*`, `@base-ui/react`, Tailwind v4, `lucide-react`) for dialogs, alert dialogs, menus, and reorderable photo controls.
 - `apps/extension` (new workspace): Manifest V3 Chrome extension (TypeScript) containing background service worker (pairing token, Publish Run polling/orchestration, signed photo fetching), popup/status UI, and isolated marketplace content scripts (`depop`, `facebook_marketplace`).
 
 ### Proposed Database Tables (Supabase Migrations)
