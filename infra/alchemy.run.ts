@@ -2,7 +2,11 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 
-const webOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:3000";
+const defaultOrigins = ["http://localhost:3000", "http://127.0.0.1:3000"];
+const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL;
+const allowedOrigins = configuredOrigin && !defaultOrigins.includes(configuredOrigin)
+    ? [...defaultOrigins, configuredOrigin]
+    : defaultOrigins;
 
 export default Alchemy.Stack(
     "cents-photos",
@@ -16,7 +20,7 @@ export default Alchemy.Stack(
             cors: [
                 {
                     id: "cents-web-uploads",
-                    allowedOrigins: [webOrigin],
+                    allowedOrigins,
                     allowedMethods: ["GET", "PUT", "HEAD"],
                     allowedHeaders: ["Content-Type"],
                     maxAgeSeconds: 3600,
