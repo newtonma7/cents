@@ -17,6 +17,18 @@ Keep the existing ignored root `.env`. Only the API loads that file. Configure t
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` is the public anonymous or publishable key.
 - `NEXT_PUBLIC_SITE_URL` is the exact public web origin, such as `http://127.0.0.1:3000`.
 - `PORT` is optional and defaults to `3001` for the API.
+- `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` are optional API-only variables for Cloudflare R2 listing photo storage (when omitted, the API starts normally and photo endpoints return `503`).
+
+### Provision Cloudflare R2 with Alchemy
+
+`infra/alchemy.run.ts` declares the private `ListingPhotos` R2 bucket and CORS policy for `NEXT_PUBLIC_SITE_URL`:
+
+```sh
+npm --prefix infra install
+npm --prefix infra run deploy
+```
+
+Create an R2 S3 API token scoped to the created bucket in the Cloudflare dashboard, then set `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in the root `.env`.
 
 The historical `NEXT_PUBLIC_` names remain unchanged. They are API-only configuration now. Do not put Supabase settings in the frontend. Service-role and database credentials are not needed.
 

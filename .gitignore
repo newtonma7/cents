@@ -10,3 +10,4 @@ test-results/
 dist/
 .audit/
 .claude/
+.alchemy/
