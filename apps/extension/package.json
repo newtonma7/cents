@@ -1,0 +1,17 @@
+{
+  "name": "@cents/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@cents/contracts": "*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.320",
+    "esbuild": "^0.25.0"
+  }
+}

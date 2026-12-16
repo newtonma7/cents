@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, passwordLogin, session } from "@/lib/api";
 
+function safeDestination(): string {
+    const next = new URLSearchParams(window.location.search).get("next");
+    return next && next.startsWith("/") && !next.startsWith("//") ? next : "/listings";
+}
+
 export default function LoginForm() {
     const [ready, setReady] = useState(false);
     const [pending, setPending] = useState(false);
@@ -14,7 +19,7 @@ export default function LoginForm() {
         let active = true;
         session().then(() => {
             if (active) {
-                window.location.replace("/listings");
+                window.location.replace(safeDestination());
             }
         }).catch((error: unknown) => {
             if (active && !(error instanceof ApiError && error.status === 401)) {
@@ -47,7 +52,7 @@ export default function LoginForm() {
         setError("");
         const result = await passwordLogin({ email, password });
         if (result.kind === "signed-in") {
-            window.location.replace("/listings");
+            window.location.replace(safeDestination());
             return;
         }
         setError(result.message);

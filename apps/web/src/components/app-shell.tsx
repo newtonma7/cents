@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "cn";
-import { BarChart3, KeyRound, LogOut, PiggyBank, Settings, Tag } from "lucide-react";
+import { BarChart3, Globe, KeyRound, LogOut, PiggyBank, Settings, Tag } from "lucide-react";
 import type { Seller } from "@cents/contracts";
 import { logout } from "@/lib/api";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -46,7 +46,7 @@ export function AppShell({
     children,
 }: {
     seller: Seller;
-    activeNav: "listings" | "settings";
+    activeNav: "listings" | "browser" | "settings";
     canvasClassName?: string;
     mainClassName?: string;
     children: ReactNode;
@@ -117,7 +117,15 @@ export function AppShell({
                     </span>
                 </nav>
 
-                <div className="p-3">
+                <div className="flex flex-col gap-1 p-3">
+                    <Link
+                        href="/account/browser"
+                        aria-current={activeNav === "browser" ? "page" : undefined}
+                        className={activeNav === "browser" ? navLinkActive : navLinkIdle}
+                    >
+                        <Globe className="size-4" aria-hidden="true" />
+                        <span>Paired browser</span>
+                    </Link>
                     <Link
                         href="/account/password"
                         aria-current={activeNav === "settings" ? "page" : undefined}
@@ -173,6 +181,12 @@ export function AppShell({
                                 </DropdownMenuLabel>
                             </DropdownMenuGroup>
                             <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                                render={<Link href="/account/browser" className="no-underline" />}
+                            >
+                                <Globe aria-hidden="true" />
+                                <span>Paired browser</span>
+                            </DropdownMenuItem>
                             <DropdownMenuItem
                                 render={<Link href="/account/password" className="no-underline" />}
                             >

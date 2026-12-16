@@ -4,6 +4,8 @@ import {
     listingsSchema,
     loadedDraftSchema,
     mutationResultSchema,
+    pairedBrowserStatusSchema,
+    pairingCodeResponseSchema,
     passwordUpdatedSchema,
     photoUploadSchema,
     sentSchema,
@@ -230,6 +232,29 @@ export async function deleteListingPhoto(listingId: string, photoId: string): Pr
             body: "{}",
         },
     );
+    if (response.status !== 204) {
+        throw new ApiError(response.status);
+    }
+}
+
+export const getPairedBrowser = () => read("/api/browser", pairedBrowserStatusSchema);
+
+export const createPairingCode = () =>
+    read(
+        "/api/browser/pairing-code",
+        pairingCodeResponseSchema,
+        { method: "POST", body: "{}" },
+        [201],
+    );
+
+export async function revokePairedBrowser(): Promise<void> {
+    const response = await fetch("/api/browser", {
+        method: "DELETE",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+    });
     if (response.status !== 204) {
         throw new ApiError(response.status);
     }
