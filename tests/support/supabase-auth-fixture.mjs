@@ -15,6 +15,8 @@ const passwordAccounts = new Map([
 ]);
 const listings = new Map();
 const listingPhotos = new Map();
+const pairedBrowsers = new Map();
+const pairingCodes = new Map();
 const r2Objects = new Map();
 let messageNumber = 0;
 let nextMutationFault = null;
@@ -149,6 +151,15 @@ const server = createServer(async (request, response) => {
     nextSessionMode = body.session ?? null;
     nextEmailFlow = body.emailFlow ?? null;
     authFault = body.fault ?? null;
+    json(response, 200, {});
+    return;
+  }
+
+  if (url.pathname === "/test/expire-pairing-codes" && request.method === "POST") {
+    const expired = new Date(Date.now() - 1000).toISOString();
+    for (const row of pairingCodes.values()) {
+      row.expires_at = expired;
+    }
     json(response, 200, {});
     return;
   }
@@ -565,6 +576,147 @@ const server = createServer(async (request, response) => {
       row.updated_at = now;
     });
     json(response, 200, photo.storage_key);
+    return;
+  }
+
+  if (url.pathname === "/rest/v1/paired_browsers") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    if (request.method === "GET") {
+      const revokedFilter = url.searchParams.get("revoked_at");
+      let rows = [...pairedBrowsers.values()].filter((row) => row.seller_id === seller.id);
+      if (revokedFilter === "is.null") {
+        rows = rows.filter((row) => row.revoked_at === null);
+      }
+      const acceptsObject = request.headers.accept?.includes("vnd.pgrst.object");
+      if (acceptsObject && rows.length === 0) {
+        json(response, 406, {
+          code: "PGRST116",
+          details: "The result contains 0 rows",
+          message: "No rows found",
+        });
+        return;
+      }
+      const columns = url.searchParams.get("select")?.split(",").map((column) => column.trim());
+      const projected = columns
+        ? rows.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]])))
+        : rows;
+      json(response, 200, acceptsObject ? projected[0] : projected);
+      return;
+    }
+    if (request.method === "PATCH") {
+      const body = await readJson(request);
+      for (const row of pairedBrowsers.values()) {
+        if (row.seller_id === seller.id && row.revoked_at === null) {
+          row.revoked_at = body.revoked_at ?? new Date().toISOString();
+        }
+      }
+      response.writeHead(204).end();
+      return;
+    }
+  }
+
+  if (url.pathname === "/rest/v1/pairing_codes") {
+    const seller = accessTokens.get(bearerToken(request));
+    if (!seller) {
+      json(response, 401, { message: "Invalid token" });
+      return;
+    }
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      const now = new Date().toISOString();
+      const id = body.id ?? randomUUID();
+      pairingCodes.set(id, {
+        id,
+        seller_id: seller.id,
+        code_hash: body.code_hash,
+        expires_at: body.expires_at,
+        consumed_at: null,
+        created_at: now,
+      });
+      response.writeHead(201).end();
+      return;
+    }
+    if (request.method === "PATCH") {
+      const body = await readJson(request);
+      for (const row of pairingCodes.values()) {
+        if (row.seller_id === seller.id && row.consumed_at === null) {
+          row.consumed_at = body.consumed_at ?? new Date().toISOString();
+        }
+      }
+      response.writeHead(204).end();
+      return;
+    }
+  }
+
+  if (url.pathname === "/rest/v1/rpc/exchange_pairing_code" && request.method === "POST") {
+    const {
+      p_code_hash: codeHash,
+      p_token_hash: tokenHash,
+      p_label: label,
+      p_extension_version: extensionVersion,
+    } = await readJson(request);
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const codeRow = [...pairingCodes.values()].find(
+      (row) => row.code_hash === codeHash
+        && row.consumed_at === null
+        && new Date(row.expires_at).getTime() > now.getTime(),
+    );
+    if (!codeRow) {
+      json(response, 200, []);
+      return;
+    }
+    codeRow.consumed_at = nowIso;
+    for (const existing of pairedBrowsers.values()) {
+      if (existing.seller_id === codeRow.seller_id && existing.revoked_at === null) {
+        existing.revoked_at = nowIso;
+      }
+    }
+    const created = {
+      id: randomUUID(),
+      seller_id: codeRow.seller_id,
+      token_hash: tokenHash,
+      label,
+      extension_version: extensionVersion,
+      paired_at: nowIso,
+      last_seen_at: nowIso,
+      revoked_at: null,
+    };
+    pairedBrowsers.set(created.id, created);
+    json(response, 200, [{
+      id: created.id,
+      label: created.label,
+      extension_version: created.extension_version,
+      paired_at: created.paired_at,
+      last_seen_at: created.last_seen_at,
+    }]);
+    return;
+  }
+
+  if (url.pathname === "/rest/v1/rpc/record_browser_heartbeat" && request.method === "POST") {
+    const { p_token_hash: tokenHash, p_extension_version: extensionVersion } = await readJson(request);
+    const row = [...pairedBrowsers.values()].find(
+      (item) => item.token_hash === tokenHash && item.revoked_at === null,
+    );
+    if (!row) {
+      json(response, 200, []);
+      return;
+    }
+    row.last_seen_at = new Date().toISOString();
+    if (typeof extensionVersion === "string" && extensionVersion.length > 0) {
+      row.extension_version = extensionVersion;
+    }
+    json(response, 200, [{
+      id: row.id,
+      label: row.label,
+      extension_version: row.extension_version,
+      paired_at: row.paired_at,
+      last_seen_at: row.last_seen_at,
+    }]);
     return;
   }
 
