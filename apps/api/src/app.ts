@@ -6,6 +6,8 @@ import {
     createPhotoUploadSchema,
     draftFormSchema,
     draftIdSchema,
+    extensionHeartbeatRequestSchema,
+    extensionPairRequestSchema,
     invalidFieldsMessage,
     magicLinkSchema,
     passwordChangeSchema,
@@ -25,6 +27,11 @@ import {
     type ListingFailure,
     type ListingPhotoFailure,
 } from "./listings.js";
+import {
+    makePairedBrowsers,
+    PairedBrowsers,
+    type PairedBrowserFailure,
+} from "./paired-browsers.js";
 import { makePhotoStorage, PhotoStorage } from "./photo-storage.js";
 
 function runListing<A>(
@@ -101,8 +108,38 @@ function runListingPhoto<A>(
     }));
 }
 
+function runPairedBrowser<A>(
+    config: ApiConfig,
+    run: (service: PairedBrowsers["Service"]) => Effect.Effect<A, PairedBrowserFailure>,
+): Promise<A> {
+    const program = Effect.gen(function* () {
+        return yield* run(yield* PairedBrowsers);
+    });
+    const provided = Effect.provideService(program, PairedBrowsers, makePairedBrowsers(config));
+    return Effect.runPromise(Effect.mapError(provided, (failure) => {
+        switch (failure._tag) {
+            case "InvalidPairingCode":
+                return new HttpError(401, "Pairing code is invalid or expired.");
+            case "InvalidBrowserToken":
+                return new HttpError(401, "Paired browser token is invalid or revoked.");
+            case "PairedBrowserStoreUnavailable":
+                return new HttpError(503, "Paired browser service is temporarily unavailable.");
+            case "InvalidPairedBrowserData":
+                return new Error("Invalid paired browser data.");
+            default: {
+                const exhaustive: never = failure;
+                return exhaustive;
+            }
+        }
+    }));
+}
+
+const pairRateWindowMs = 5 * 60 * 1000;
+const pairRateLimit = 10;
+
 export function createApp(config: ApiConfig) {
     const app = express();
+    const pairAttempts = new Map<string, number[]>();
     const callAuth = <A>(
         req: Request,
         res: Response,
@@ -143,7 +180,7 @@ export function createApp(config: ApiConfig) {
             next();
             return;
         }
-        if (req.get("origin") !== config.webOrigin) {
+        if (!req.path.startsWith("/api/extension/") && req.get("origin") !== config.webOrigin) {
             throw new HttpError(403, "Request origin is not allowed.");
         }
         if (!req.is("application/json")) {
@@ -345,6 +382,63 @@ export function createApp(config: ApiConfig) {
             res.status(204).end();
         }),
     );
+    app.get("/api/browser", withSession(async (_req, res, session) => {
+        const browser = await runPairedBrowser(config, (service) => service.getActive(session));
+        res.json({ browser });
+    }));
+    app.post("/api/browser/pairing-code", withSession(async (_req, res, session) => {
+        const result = await runPairedBrowser(
+            config,
+            (service) => service.createPairingCode(session),
+        );
+        res.status(201).json(result);
+    }));
+    app.delete("/api/browser", withSession(async (_req, res, session) => {
+        await runPairedBrowser(config, (service) => service.revokeActive(session));
+        res.status(204).end();
+    }));
+    app.post("/api/extension/pair", async (req, res) => {
+        const ip = req.ip ?? req.socket.remoteAddress ?? "unknown";
+        const now = Date.now();
+        const recent = (pairAttempts.get(ip) ?? []).filter((ts) => now - ts < pairRateWindowMs);
+        if (recent.length >= pairRateLimit) {
+            pairAttempts.set(ip, recent);
+            throw new HttpError(429, "Too many pairing attempts. Try again in a few minutes.");
+        }
+        recent.push(now);
+        if (pairAttempts.size > 1000 && !pairAttempts.has(ip)) {
+            const oldest = pairAttempts.keys().next().value;
+            if (oldest !== undefined) {
+                pairAttempts.delete(oldest);
+            }
+        }
+        pairAttempts.set(ip, recent);
+        const parsed = extensionPairRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(422, "Enter a valid pairing code and browser details.");
+        }
+        const result = await runPairedBrowser(
+            config,
+            (service) => service.exchangePairingCode(parsed.data),
+        );
+        res.status(201).json(result);
+    });
+    app.post("/api/extension/heartbeat", async (req, res) => {
+        const authorization = req.get("authorization") ?? "";
+        const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+        if (!token) {
+            throw new HttpError(401, "Paired browser token is invalid or revoked.");
+        }
+        const parsed = extensionHeartbeatRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(422, "Invalid extension heartbeat payload.");
+        }
+        const result = await runPairedBrowser(
+            config,
+            (service) => service.recordHeartbeat(token, parsed.data.extensionVersion),
+        );
+        res.json(result);
+    });
     app.use((_req, _res, next) => next(new HttpError(404, "Not found.")));
 
     const handleError: ErrorRequestHandler = (error: unknown, _req, res, _next) => {

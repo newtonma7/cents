@@ -111,5 +111,50 @@ export const reorderPhotosSchema = z.strictObject({
     photoIds: z.array(photoIdSchema).max(maxPhotosPerListing),
 });
 
+export const pairingCodePattern = /^[2-9A-HJ-NP-TV-Z]{4}-[2-9A-HJ-NP-TV-Z]{4}$/;
+
+export const pairedBrowserSchema = z.strictObject({
+    id: z.uuid(),
+    label: z.string().min(1).max(120),
+    extensionVersion: z.string().min(1).max(32),
+    pairedAt: z.iso.datetime({ offset: true }),
+    lastSeenAt: z.iso.datetime({ offset: true }),
+});
+export type PairedBrowser = z.infer<typeof pairedBrowserSchema>;
+
+export const pairedBrowserStatusSchema = z.strictObject({
+    browser: pairedBrowserSchema.nullable(),
+});
+export type PairedBrowserStatus = z.infer<typeof pairedBrowserStatusSchema>;
+
+export const pairingCodeResponseSchema = z.strictObject({
+    code: z.string().regex(pairingCodePattern),
+    expiresAt: z.iso.datetime({ offset: true }),
+});
+export type PairingCodeResponse = z.infer<typeof pairingCodeResponseSchema>;
+
+export const extensionPairRequestSchema = z.strictObject({
+    code: z.string().trim().min(8).max(16),
+    label: z.string().trim().min(1).max(120),
+    extensionVersion: z.string().trim().min(1).max(32),
+});
+export type ExtensionPairRequest = z.infer<typeof extensionPairRequestSchema>;
+
+export const extensionPairResponseSchema = z.strictObject({
+    token: z.string().startsWith("cents_pb_").min(20).max(128),
+    browser: pairedBrowserSchema,
+});
+export type ExtensionPairResponse = z.infer<typeof extensionPairResponseSchema>;
+
+export const extensionHeartbeatRequestSchema = z.strictObject({
+    extensionVersion: z.string().trim().min(1).max(32),
+});
+export type ExtensionHeartbeatRequest = z.infer<typeof extensionHeartbeatRequestSchema>;
+
+export const extensionHeartbeatResponseSchema = z.strictObject({
+    browser: pairedBrowserSchema,
+});
+export type ExtensionHeartbeatResponse = z.infer<typeof extensionHeartbeatResponseSchema>;
+
 export const invalidFieldsMessage = "Check the draft fields. "
     + "Use a USD price from 0 to 21474836.47 with at most two decimal places.";
