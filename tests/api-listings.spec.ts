@@ -78,7 +78,18 @@ test("independent Express serves owned DTOs and recovers matching saves regardle
   expect((await failed.json()).kind).toBe("error");
   expect((await (await request.get(endpoint)).json()).snapshot).toEqual(committed);
   const dashboard = await (await request.get(apiOrigin + "/api/listings")).json();
-  expect(dashboard).toEqual({ listings: [{ id, title: "Changed", description: validDraftInput.description }] });
+  expect(dashboard).toEqual({
+    listings: [{
+      id,
+      title: "Changed",
+      description: validDraftInput.description,
+      garment_type: validDraftInput.garment_type,
+      size_system: validDraftInput.size_system,
+      size_label: validDraftInput.size_label,
+      price_usd_cents: 29,
+      coverPhotoUrl: null,
+    }],
+  });
 });
 
 test("listing writes validate fields and round-trip optional package size", async ({ request }) => {
@@ -87,7 +98,7 @@ test("listing writes validate fields and round-trip optional package size", asyn
     const collection = apiOrigin + "/api/listings";
     const endpoint = `${collection}/${id}`;
     const invalidInputs = [
-        { ...validDraftInput, title: " \t " },
+        { ...validDraftInput, price_usd: "1.234" },
         { ...validDraftInput, size_label: "12" },
         { ...validDraftInput, package_size: "S" },
         { ...validDraftInput, package_size: null },

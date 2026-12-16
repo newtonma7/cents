@@ -32,6 +32,8 @@ export default defineConfig({
       env: {
         NEXT_PUBLIC_SUPABASE_URL: authUrl, NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
         NEXT_PUBLIC_SITE_URL: "https://cents.example.test", PORT: "3002",
+        R2_ACCOUNT_ID: "", R2_ENDPOINT: "", R2_BUCKET: "",
+        R2_ACCESS_KEY_ID: "", R2_SECRET_ACCESS_KEY: "",
       },
     },
     ...(apiOnly ? [] : [{
