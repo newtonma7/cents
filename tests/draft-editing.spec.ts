@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { fillRequiredDraftFields, validDraftInput } from "./support/api";
+import { garmentTypeLabels, packageSizeLabels } from "@cents/contracts";
+import { fillRequiredDraftFields, selectCombobox, validDraftInput } from "./support/api";
 
 const fixtureUrl = "http://127.0.0.1:54321";
 
@@ -30,7 +31,7 @@ async function createAndOpen(page: Page, request: APIRequestContext, email?: str
   await enterNewDraft(page);
     await fillRequiredDraftFields(page, { title: "Saved title" });
   const id = await page.locator('input[name="id"]').inputValue();
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
   const [response] = await Promise.all([
     page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === `/listings/${id}`),
@@ -53,7 +54,7 @@ async function expectRevision(page: Page, revision: number) {
 }
 
 async function saveEdit(page: Page, revision: number) {
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Draft saved.");
   await expectRevision(page, revision);
 }
@@ -85,13 +86,13 @@ test("draft fields stay disabled until hydration can preserve their input", asyn
   try {
     await page.goto("/listings/new", { waitUntil: "commit" });
     await expect(page.getByLabel("Title", { exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Save draft", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save Draft", exact: true })).toBeDisabled();
   } finally {
     release();
   }
   await expect(page.getByLabel("Title", { exact: true })).toBeEnabled();
     await fillRequiredDraftFields(page, { title: "Entered after hydration" });
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
   await expect(page.getByRole("link", { name: "Entered after hydration" })).toBeVisible();
 });
@@ -102,7 +103,7 @@ test("successful creation does not warn or leave a spent form in browser history
   const dialogs: string[] = [];
   page.on("dialog", async (dialog) => { dialogs.push(dialog.type()); await dialog.dismiss(); });
     await fillRequiredDraftFields(page, { title: "Saved without warning" });
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
   await expect(page.getByRole("link", { name: "Saved without warning" })).toBeVisible();
   await page.goBack();
@@ -116,74 +117,74 @@ test("all draft fields save, reopen and edit with exact cents", async ({ page, r
   await enterNewDraft(page);
   await page.getByLabel("Title", { exact: true }).fill("  Linen shirt  ");
   await page.getByLabel("Description").fill("Cream linen.\nOne small mark.");
-  await page.getByLabel("Garment type").selectOption("shirt");
-  await page.getByLabel("Size system").selectOption("UK");
-    await page.getByLabel("Size label").selectOption("S");
-    await page.getByLabel("Package size").selectOption("l");
-  await page.getByLabel("Condition", { exact: true }).selectOption("Good");
+  await selectCombobox(page, "Category", garmentTypeLabels.shirt);
+  await selectCombobox(page, "Size System", "UK");
+  await selectCombobox(page, "Size", "S");
+  await selectCombobox(page, "Package Size", packageSizeLabels.l);
+  await selectCombobox(page, "Condition", "Good");
   await page.getByLabel("Brand").fill("Cents sample");
-  await page.getByLabel("Price (USD)").fill("0.29");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByLabel("Price", { exact: true }).fill("0.29");
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page).toHaveURL(/\/listings$/);
   await page.getByRole("link", { name: "Linen shirt", exact: true }).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Linen shirt");
   await expect(page.getByLabel("Description")).toHaveValue("Cream linen.\nOne small mark.");
-  await expect(page.getByLabel("Garment type")).toHaveValue("shirt");
-  await expect(page.getByLabel("Size system")).toHaveValue("UK");
-    await expect(page.getByLabel("Size label")).toHaveValue("S");
-    await expect(page.getByLabel("Package size")).toHaveValue("l");
-  await expect(page.getByLabel("Condition", { exact: true })).toHaveValue("Good");
+  await expect(page.getByRole("combobox", { name: "Category", exact: true })).toContainText(garmentTypeLabels.shirt);
+  await expect(page.getByRole("combobox", { name: "Size System", exact: true })).toContainText("UK");
+  await expect(page.getByRole("combobox", { name: "Size", exact: true })).toContainText("S");
+  await expect(page.getByRole("combobox", { name: "Package Size", exact: true })).toContainText(packageSizeLabels.l);
+  await expect(page.getByRole("combobox", { name: "Condition", exact: true })).toContainText("Good");
   await expect(page.getByLabel("Brand")).toHaveValue("Cents sample");
-  await expect(page.getByLabel("Price (USD)")).toHaveValue("0.29");
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("0.29");
   await page.getByLabel("Title", { exact: true }).fill("Updated linen shirt");
-  await page.getByLabel("Price (USD)").fill("21474836.47");
+  await page.getByLabel("Price", { exact: true }).fill("21474836.47");
   await saveEdit(page, 2);
   await page.getByRole("link", { name: "Back to listings" }).click();
   await expect(page.getByRole("link", { name: "Updated linen shirt", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Updated linen shirt", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Updated linen shirt");
-  await expect(page.getByLabel("Price (USD)")).toHaveValue("21474836.47");
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("21474836.47");
   await expectRevision(page, 2);
 });
 
 test("package size starts blank and can clear independently of standard size and zero price", async ({ page, request }) => {
     await createAndOpen(page, request);
-    const packageSize = page.getByLabel("Package size");
-    const sizeLabel = page.getByLabel("Size label");
-    await expect(packageSize).toHaveValue("");
-    await packageSize.selectOption("xxs");
-    await sizeLabel.selectOption("XL");
-    await page.getByLabel("Price (USD)").fill("0");
+    const packageSize = page.getByRole("combobox", { name: "Package Size", exact: true });
+    const sizeLabel = page.getByRole("combobox", { name: "Size", exact: true });
+    await expect(packageSize).toContainText("Select package size");
+    await selectCombobox(page, "Package Size", packageSizeLabels.xxs);
+    await selectCombobox(page, "Size", "XL");
+    await page.getByLabel("Price", { exact: true }).fill("0");
     await saveEdit(page, 2);
     await page.reload();
-    await expect(packageSize).toHaveValue("xxs");
-    await expect(page.getByLabel("Price (USD)")).toHaveValue("0.00");
+    await expect(packageSize).toContainText(packageSizeLabels.xxs);
+    await expect(page.getByLabel("Price", { exact: true })).toHaveValue("0.00");
 
-    await packageSize.selectOption("");
-    await page.getByLabel("Size system").selectOption("One size");
+    await selectCombobox(page, "Package Size", "Not specified");
+    await selectCombobox(page, "Size System", "One size");
     await saveEdit(page, 3);
     await page.reload();
-    await expect(packageSize).toHaveValue("");
-    await expect(sizeLabel).toHaveValue("XL");
-    await expect(page.getByLabel("Size system")).toHaveValue("One size");
-    await expect(page.getByLabel("Price (USD)")).toHaveValue("0.00");
+    await expect(packageSize).toContainText("Select package size");
+    await expect(sizeLabel).toContainText("XL");
+    await expect(page.getByRole("combobox", { name: "Size System", exact: true })).toContainText("One size");
+    await expect(page.getByLabel("Price", { exact: true })).toHaveValue("0.00");
 });
 
 test("invalid prices and codepoint lengths preserve unsaved fields and revision", async ({ page, request }) => {
   const id = await createAndOpen(page, request);
   await page.getByLabel("Brand").fill("Keep this unsaved brand");
   for (const price of ["-1", "1e2", "1.001", "21474836.48", "999999999999999999999999", ".50", "NaN"]) {
-    await page.getByLabel("Price (USD)").fill(price);
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByLabel("Price", { exact: true }).fill(price);
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page.locator("form").getByRole("alert")).toContainText("Check the draft fields");
-    await expect(page.getByLabel("Price (USD)")).toHaveValue(price);
+    await expect(page.getByLabel("Price", { exact: true })).toHaveValue(price);
     await expect(page.getByLabel("Brand")).toHaveValue("Keep this unsaved brand");
     await expectRevision(page, 1);
   }
-  await page.getByLabel("Price (USD)").fill("1.05");
+  await page.getByLabel("Price", { exact: true }).fill("1.05");
   await page.getByLabel("Title", { exact: true }).fill("🧥".repeat(161));
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("Check the draft fields");
   await cancelLeave(page, () => page.getByRole("link", { name: "Back to listings" }).click());
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("🧥".repeat(161));
@@ -196,7 +197,7 @@ test("invalid prices and codepoint lengths preserve unsaved fields and revision"
   await saveEdit(page, 2);
   await page.reload();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("🧥".repeat(160));
-  await expect(page.getByLabel("Price (USD)")).toHaveValue("1.05");
+  await expect(page.getByLabel("Price", { exact: true })).toHaveValue("1.05");
 });
 
 test("new draft warns on link, browser Back and reload without autosaving", async ({ page, request }) => {
@@ -259,7 +260,7 @@ test("stale tabs replace the full draft and load saved version requires explicit
   await page.getByLabel("Title", { exact: true }).fill("Newer title");
   await page.getByLabel("Description").fill("Newer description");
   await saveEdit(page, 3);
-  await stale.getByRole("button", { name: "Save draft", exact: true }).click();
+  await stale.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(stale.getByRole("status")).toHaveText("Draft saved.");
   await expect(stale.getByLabel("Title", { exact: true })).toHaveValue("Stale title");
   await expect(stale.getByLabel("Description")).toHaveValue("Original description");
@@ -286,12 +287,12 @@ test("stale tabs replace the full draft and load saved version requires explicit
 test("update failure preserves input and version, then retry saves once", async ({ page, request }) => {
   await createAndOpen(page, request);
   await page.getByLabel("Description").fill("Unsaved description");
-    await page.getByLabel("Size label").selectOption("L");
+  await selectCombobox(page, "Size", "L");
   await fault(request, "before-commit");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("We could not save this draft");
   await expect(page.getByLabel("Description")).toHaveValue("Unsaved description");
-    await expect(page.getByLabel("Size label")).toHaveValue("L");
+  await expect(page.getByRole("combobox", { name: "Size", exact: true })).toContainText("L");
   await expectRevision(page, 1);
   await cancelLeave(page, () => page.evaluate(() => window.history.back()));
   await saveEdit(page, 2);
@@ -305,7 +306,7 @@ for (const mode of ["after-commit", "after-commit-unreadable"]) {
     await createAndOpen(page, request);
     await page.getByLabel("Description").fill("Committed description");
     await fault(request, mode);
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     if (mode === "after-commit-unreadable") {
       await expect(page.locator("form").getByRole("alert")).toContainText("We could not save this draft");
       await expectRevision(page, 2);
@@ -330,7 +331,7 @@ test("client response loss preserves edits and an explicit retry writes again", 
       await route.abort("failed");
     } else await route.continue();
   });
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("We could not save this draft");
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Committed but unacknowledged");
   await expectRevision(page, 2);
@@ -344,7 +345,7 @@ test("explicit retry overwrites an intervening save and increments revision agai
   const id = await createAndOpen(page, request);
   await page.getByLabel("Brand").fill("Desired brand");
   await fault(request, "after-commit-unreadable");
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("We could not save this draft");
   await expectRevision(page, 2);
   const other = await page.context().newPage();
@@ -352,7 +353,7 @@ test("explicit retry overwrites an intervening save and increments revision agai
   await expect(other.getByLabel("Brand")).toHaveValue("Desired brand");
   await other.getByLabel("Title", { exact: true }).fill("Intervening title");
   await saveEdit(other, 3);
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Draft saved.");
   await expectRevision(page, 4);
   const saved = await page.request.get(`/api/listings/${id}`);
@@ -371,13 +372,13 @@ test("a pending save disables every editable field", async ({ page, request }) =
       await route.continue();
     });
   });
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await dispatched;
-    for (const label of [
-        "Title", "Description", "Garment type", "Size system", "Size label", "Condition",
-        "Brand", "Price (USD)", "Package size",
-    ]) {
+    for (const label of ["Title", "Description", "Brand", "Price"]) {
         await expect(page.getByLabel(label, { exact: true })).toBeDisabled();
+    }
+    for (const label of ["Category", "Size System", "Size", "Condition", "Package Size"]) {
+        await expect(page.getByRole("combobox", { name: label, exact: true })).toBeDisabled();
     }
   release();
   await expect(page.getByRole("status")).toHaveText("Draft saved.");
@@ -404,7 +405,7 @@ test("a signed-out save keeps unsaved fields without writing", async ({ page, re
   const id = await createAndOpen(page, request, email);
   await page.getByLabel("Brand").fill("Unsaved after sign-out");
   await page.context().clearCookies();
-  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(page.locator("form").getByRole("alert")).toContainText("Sign in to save");
   await expect(page.getByLabel("Brand")).toHaveValue("Unsaved after sign-out");
   expect((await page.request.get(`/api/listings/${id}`)).status()).toBe(401);
@@ -435,12 +436,12 @@ test("foreign, absent, invalid and signed-out detail access is denied; foreign u
   await outsider.goto("/listings");
   await enterNewDraft(outsider);
     await fillRequiredDraftFields(outsider);
-  await outsider.getByRole("button", { name: "Save draft", exact: true }).click();
+  await outsider.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(outsider).toHaveURL(/\/listings$/);
   await outsider.getByRole("link", { name: validDraftInput.title, exact: true }).click();
   await outsider.getByLabel("Title", { exact: true }).fill("Unauthorized replacement");
   await outsider.locator('input[name="id"]').evaluate((input, foreignId) => input.setAttribute("value", foreignId), id);
-  await outsider.getByRole("button", { name: "Save draft", exact: true }).click();
+  await outsider.getByRole("button", { name: "Save Draft", exact: true }).click();
   await expect(outsider.locator("form").getByRole("alert")).toContainText("no longer available");
   await expect(outsider.getByLabel("Title", { exact: true })).toHaveValue("Unauthorized replacement");
   await page.reload();

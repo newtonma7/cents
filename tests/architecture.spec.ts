@@ -15,8 +15,9 @@ test("standard lint rejects former backend imports and Server Actions in web", a
     const [result] = await eslint.lintText(code, { filePath: "apps/web/src/lib/old-backend.ts" });
     expect(result.messages.some(({ ruleId }) => ruleId === "no-restricted-imports" || ruleId === "no-restricted-syntax"), code).toBe(true);
   }
-  const [pure] = await eslint.lintText('import { emptyDraftInput } from "@cents/contracts"; export { emptyDraftInput };', {
-    filePath: "apps/web/src/lib/pure-contract.ts",
-  });
+  const [pure] = await eslint.lintText(
+    'import { emptyDraftInput } from "@cents/contracts";\nexport { emptyDraftInput };\n',
+    { filePath: "apps/web/src/lib/pure-contract.ts" },
+  );
   expect(pure.errorCount).toBe(0);
 });

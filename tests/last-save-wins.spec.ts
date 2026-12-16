@@ -19,12 +19,12 @@ test("the last saved tab replaces the entire draft even when opened before anoth
     await olderTab.getByLabel("Brand", { exact: true }).fill("Last saved brand");
     await page.getByLabel("Title", { exact: true }).fill("First saved title");
     await page.getByLabel("Description", { exact: true }).fill("Description from first save");
-    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("button", { name: "Save Draft", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Draft saved.");
 
     const saved = olderTab.waitForResponse(response => response.request().method() === "PUT"
       && new URL(response.url()).pathname === "/api/listings/" + id);
-    await olderTab.getByRole("button", { name: "Save draft", exact: true }).click();
+    await olderTab.getByRole("button", { name: "Save Draft", exact: true }).click();
     expect((await saved).status()).toBe(200);
     await expect(olderTab.getByRole("status")).toHaveText("Draft saved.");
     const result = loadedDraftSchema.parse(await (await page.request.get(apiOrigin + "/api/listings/" + id)).json());

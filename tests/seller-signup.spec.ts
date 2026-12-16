@@ -137,31 +137,24 @@ test("a Seller can save and reload a Canonical Listing draft", async ({
   await expect(page.getByLabel("Title")).toHaveValue("Another seller's draft");
 });
 
-test("native form validation blocks blank required listing fields", async ({ page, request }) => {
+test("draft form exposes standard sizes and allows saving an incomplete draft", async ({ page, request }) => {
     await page.goto("/");
     const link = await requestMagicLink(page, request, "required-fields@example.com");
     await page.goto(link);
     await page.getByRole("link", { name: "Add Items" }).click();
-    const submit = page.getByRole("button", { name: "Save draft" });
+    const submit = page.getByRole("button", { name: "Save Draft" });
     await expect(submit).toBeEnabled();
-    for (const label of [
-        "Title", "Description", "Garment type", "Size system", "Size label", "Condition",
-        "Brand", "Price (USD)",
-    ]) {
-        await expect(page.getByLabel(label, { exact: true })).toHaveJSProperty("required", true);
-    }
-    const packageSize = page.getByRole("combobox", { name: "Package size" });
-    await expect(packageSize).toHaveJSProperty("required", false);
-    await expect(packageSize).toHaveValue("");
-    const sizeLabel = page.getByRole("combobox", { name: "Size label" });
-    const sizeOptions = await sizeLabel.locator("option").evaluateAll(
-        (options: HTMLOptionElement[]) => options.map((option) => option.value),
-    );
-    expect(sizeOptions).toEqual(["", "XS", "S", "M", "L", "XL"]);
+    const packageSize = page.getByRole("combobox", { name: "Package Size", exact: true });
+    await expect(packageSize).toContainText("Select package size");
+    const sizeLabel = page.getByRole("combobox", { name: "Size", exact: true });
+    await sizeLabel.click();
+    const sizeOptions = await page.getByRole("option").allTextContents();
+    expect(sizeOptions).toEqual(["XS", "S", "M", "L", "XL"]);
+    await page.keyboard.press("Escape");
     await submit.click();
-    await expect(page.getByLabel("Title", { exact: true })).toBeFocused();
-    await expect(page).toHaveURL(/\/listings\/new$/);
-    expect(await (await page.request.get("/api/listings")).json()).toEqual({ listings: [] });
+    await expect(page).toHaveURL(/\/listings$/);
+    const { listings } = await (await page.request.get("/api/listings")).json();
+    expect(listings).toHaveLength(1);
 });
 
 test("a Seller can retry the same draft after an insert failure", async ({
